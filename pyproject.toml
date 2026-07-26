@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pollmee"
+version = "0.1.0"
+description = "Interview engine for synthetic research respondents"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.111",
+  "ipykernel>=7.3.0",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "uvicorn[standard]>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["httpx>=0.27", "mypy>=1.10", "pytest>=8.2", "ruff>=0.5"]
+training = [
+  "accelerate>=1.0",
+  "datasets>=3.0",
+  "peft>=0.13",
+  "torch>=2.4",
+  "transformers>=4.45",
+  "trl>=0.11",
+]
+
+[project.scripts]
+pollmee = "app.main:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true

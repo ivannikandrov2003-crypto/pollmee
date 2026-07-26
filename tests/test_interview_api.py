@@ -1,0 +1,65 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_interview_lifecycle() -> None:
+    created = client.post("/interviews", json={"respondent_count": 3, "seed": 42})
+    assert created.status_code == 201
+    interview = created.json()
+    assert interview["status"] == "active"
+    assert interview["respondent_count"] == 3
+    assert len(interview["respondents"]) == 3
+
+    response = client.post(
+        f"/interviews/{interview['id']}/questions",
+        json={"question": "Какой магазин вы обычно выбираете?"},
+    )
+    assert response.status_code == 200
+    run = response.json()
+    assert len(run["answers"]) == 3
+    assert run["analysis"]["summary"]
+    assert run["analysis"]["chart"]["type"] == "categorical"
+
+    current = client.get(f"/interviews/{interview['id']}")
+    assert current.status_code == 200
+    assert len(current.json()["questions"]) == 1
+
+    deleted = client.delete(f"/interviews/{interview['id']}")
+    assert deleted.status_code == 204
+    assert client.get(f"/interviews/{interview['id']}").status_code == 404
+
+
+def test_versioned_api_uses_the_same_contract() -> None:
+    response = client.post(
+        "/api/v1/interviews", json={"respondent_count": 1, "seed": 1}
+    )
+    assert response.status_code == 201
+    assert response.json()["respondent_count"] == 1
+
+
+def test_interview_history_keeps_closed_sessions() -> None:
+    created = client.post(
+        "/api/v1/interviews", json={"respondent_count": 1, "seed": 7}
+    ).json()
+
+    closed = client.post(f"/api/v1/interviews/{created['id']}/close")
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "closed"
+
+    history = client.get("/api/v1/interviews")
+    assert history.status_code == 200
+    archived = next(item for item in history.json() if item["id"] == created["id"])
+    assert archived["status"] == "closed"
+
+    rejected = client.post(
+        f"/api/v1/interviews/{created['id']}/questions",
+        json={"question": "Этот вопрос уже нельзя задать?"},
+    )
+    assert rejected.status_code == 409
+
+
+def test_health() -> None:
+    assert client.get("/health").json() == {"status": "ok"}
