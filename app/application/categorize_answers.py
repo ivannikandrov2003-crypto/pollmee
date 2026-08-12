@@ -13,10 +13,7 @@ from app.domain.categorization import (
     CategoryOption,
 )
 from app.integrations.llm.base import ChatModel
-from app.prompts.category_prompt import (
-    build_categorization_plan_messages,
-    build_direct_categorization_messages,
-)
+from app.prompts.category_prompt import build_direct_categorization_messages
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -294,25 +291,6 @@ def parse_direct_categorization(
 class CategorizeAnswers:
     def __init__(self, model: ChatModel | None) -> None:
         self.model = model
-
-    async def build_plan(
-        self, question: str, framework: str
-    ) -> CategorizationPlan | None:
-        if self.model is None or not framework.strip():
-            return None
-        try:
-            response = await self.model.generate(
-                build_categorization_plan_messages(question, framework)
-            )
-            return parse_categorization_plan(response.content)
-        except (
-            ExternalServiceError,
-            json.JSONDecodeError,
-            TypeError,
-            ValueError,
-        ) as error:
-            logger.warning("Could not build categorization plan: %s", error)
-            return None
 
     async def execute(
         self,

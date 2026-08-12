@@ -9,7 +9,7 @@ from app.core.errors import InterviewNotFoundError, InvalidInterviewStateError
 from app.domain.answer import Answer
 from app.domain.interview import QuestionRun
 from app.integrations.docs.task_loader import load_task_data
-from app.integrations.storage.memory import InterviewStorage
+from app.integrations.storage.base import InterviewStorage
 
 
 class AskQuestion:

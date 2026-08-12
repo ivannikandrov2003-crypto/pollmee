@@ -11,8 +11,9 @@ Interview Engine для исследований с синтетическими
 - параллельный опрос пула с настраиваемым лимитом;
 - отдельный analysis pipeline с summary и chart repair;
 - task overlays, дополнительные инструкции и categorization framework;
-- адаптеры Ollama, Yandex AI и GigaChat через единый `ChatModel.generate()`;
-- in-memory storage без SQLAlchemy и Alembic;
+- адаптеры Ollama, Claude/OmniRoute, Yandex AI и GigaChat через
+  единый `ChatModel.generate()`;
+- SQLite storage: каждое интервью хранится целиком как JSON-документ;
 - Vue 3 frontend, разбитый на API client, composable и компоненты;
 - training-зависимости вынесены в optional extra.
 
@@ -37,6 +38,29 @@ npm run dev
 По умолчанию используется `LLM_PROVIDER=rules`, поэтому приложение работает без
 внешней модели. Для Ollama измените переменную на `ollama` и настройте
 `OLLAMA_BASE_URL`/`OLLAMA_MODEL`.
+
+Для Claude через локальный OmniRoute запустите OmniRoute и задайте в `.env`:
+
+```dotenv
+LLM_PROVIDER=claude
+ANTHROPIC_API_KEY=<omniroute-api-key>
+ANTHROPIC_MODEL=kr/claude-sonnet-4.5
+ANTHROPIC_BASE_URL=http://localhost:20128/v1
+```
+
+Эта модель будет использоваться для ответов респондентов, категоризации
+и summary. Также поддерживаются значения `anthropic` и `omniroute` для
+`LLM_PROVIDER`.
+
+Интервью и вся история вопросов сохраняются между перезапусками в
+`data/pollmee.sqlite3`. Путь можно изменить в `.env`:
+
+```dotenv
+INTERVIEW_DATABASE_PATH=data/pollmee.sqlite3
+```
+
+В SQLite хранятся служебные поля для поиска и полный JSON-документ интервью.
+Файлы локальной базы и её WAL автоматически исключены из Git.
 
 ## API
 

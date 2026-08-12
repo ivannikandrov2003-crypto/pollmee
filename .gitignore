@@ -223,3 +223,8 @@ __marimo__/
 .*
 
 data/tasks/
+
+# Local interview database
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal

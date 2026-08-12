@@ -1,18 +1,7 @@
 import asyncio
 import copy
-from typing import Protocol
 
 from app.domain.interview import Interview
-
-
-class InterviewStorage(Protocol):
-    async def save(self, interview: Interview) -> None: ...
-
-    async def get(self, interview_id: str) -> Interview | None: ...
-
-    async def list(self) -> list[Interview]: ...
-
-    async def delete(self, interview_id: str) -> None: ...
 
 
 class MemoryInterviewStorage:
