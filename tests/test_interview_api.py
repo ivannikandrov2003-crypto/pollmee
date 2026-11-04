@@ -65,6 +65,32 @@ def test_health() -> None:
     assert client.get("/health").json() == {"status": "ok"}
 
 
+def test_research_brief_seed_and_pool_survive_questions_and_reopening() -> None:
+    created = client.post("/api/v1/interviews", json={
+        "respondent_count": 3, "title": "Проверка", "objective": "Цель",
+        "audience": "Описание",
+    })
+    assert created.status_code == 201
+    interview = created.json()
+    assert isinstance(interview["seed"], int)
+    assert interview["title"] == "Проверка"
+    repeated = client.post("/api/v1/interviews", json={
+        "respondent_count": 3, "seed": interview["seed"],
+    }).json()
+    assert repeated["respondents"] == interview["respondents"]
+    for question in ("Сколько вам лет?", "Где живете?"):
+        result = client.post(
+            f"/api/v1/interviews/{interview['id']}/questions",
+            json={"question": question},
+        )
+        assert result.status_code == 200
+        assert result.json()["provenance"]["seed"] == interview["seed"]
+    reopened = client.get(f"/api/v1/interviews/{interview['id']}").json()
+    assert reopened["respondents"] == interview["respondents"]
+    assert reopened["audience"] == "Описание"
+    assert len(reopened["questions"]) == 2
+
+
 def test_quality_and_question_analytics_are_available() -> None:
     interview = client.post(
         "/api/v1/interviews", json={"respondent_count": 3, "seed": 42}

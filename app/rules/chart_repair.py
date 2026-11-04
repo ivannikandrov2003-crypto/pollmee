@@ -31,6 +31,11 @@ def build_categorical_chart(answers: list[Answer], title: str) -> ChartData:
             )
             for (dimension_id, category_id), count in counts.items()
         ]
+        points.extend(
+            ChartPoint(answer.respondent_id, category_label(answer.text), 1.0)
+            for answer in answers
+            if not answer.categories
+        )
         return ChartData(type="categorical", title=title[:200], points=points)
 
     fallback_labels = [category_label(answer.text) for answer in answers]

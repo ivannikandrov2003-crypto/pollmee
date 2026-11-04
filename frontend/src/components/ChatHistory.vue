@@ -2,11 +2,12 @@
 defineProps({
   interviews: { type: Array, default: () => [] },
   currentId: { type: String, default: null },
+  disabled: Boolean,
 });
 defineEmits(["open", "new"]);
 
 function title(interview) {
-  return interview.questions.at(-1)?.question || "Новый чат";
+  return interview.title || interview.questions.at(-1)?.question || "Новый чат";
 }
 
 function formatDate(value) {
@@ -26,13 +27,14 @@ function formatDate(value) {
         <p class="eyebrow">Архив</p>
         <h2>История чатов</h2>
       </div>
-      <button type="button" class="history-new" title="Новый чат" @click="$emit('new')">+</button>
+      <button type="button" class="history-new" title="Новый чат" :disabled="disabled" @click="$emit('new')">+</button>
     </div>
     <div v-if="interviews.length" class="history-list">
       <button
         v-for="item in interviews"
         :key="item.id"
         type="button"
+        :disabled="disabled"
         class="history-item"
         :class="{ selected: item.id === currentId }"
         @click="$emit('open', item.id)"

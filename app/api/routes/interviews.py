@@ -28,7 +28,12 @@ async def start_interview(
     payload: StartInterviewRequest, services: ServicesDep
 ) -> InterviewDTO:
     interview = await services.start_interview.execute(
-        payload.respondent_count, seed=payload.seed, task_dir=payload.task_dir
+        payload.respondent_count,
+        seed=payload.seed,
+        task_dir=payload.task_dir,
+        title=payload.title,
+        objective=payload.objective,
+        audience=payload.audience,
     )
     return interview_dto(interview)
 

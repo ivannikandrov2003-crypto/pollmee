@@ -1,3 +1,4 @@
+import re
 from typing import Any, cast
 
 GENERAL_SECTIONS = (
@@ -27,16 +28,21 @@ def _clean(value: Any) -> Any:
     return value
 
 
-def _category_keys(profile: dict[str, Any], question: str) -> list[str]:
+def category_keys(profile: dict[str, Any], question: str) -> list[str]:
     behavior = profile.get("category_behavior", {})
     if not isinstance(behavior, dict):
         return []
     q = question.lower().replace("ё", "е")
+    generic_words = {"товары", "продукты", "категория", "категории"}
     matched = [
         key
         for key in behavior
         if key.lower().replace("_", " ") in q
-        or any(part in q for part in key.lower().split("_") if len(part) > 4)
+        or any(
+            part[:5] in q
+            for part in re.findall(r"\w+", key.lower().replace("ё", "е"))
+            if len(part) >= 4 and part not in generic_words
+        )
     ]
     category_question = any(
         marker in q
@@ -49,7 +55,7 @@ def _category_keys(profile: dict[str, Any], question: str) -> list[str]:
 
 def select_context(profile: dict[str, Any], question: str) -> dict[str, Any]:
     q = question.lower().replace("ё", "е")
-    categories = _category_keys(profile, question)
+    categories = category_keys(profile, question)
     store = any(marker in q for marker in STORE_MARKERS)
     price = any(marker in q for marker in PRICE_MARKERS)
     specific = bool(categories or store or price)

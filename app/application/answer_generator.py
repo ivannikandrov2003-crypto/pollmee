@@ -62,12 +62,13 @@ class AnswerGenerator:
             build_respondent_messages(context, question, skill_text=skill_text)
         )
         text = clean_answer(response.content)
+        source = "llm" if text else "rules_fallback"
         if not text:
             text = fallback_answer(respondent, question)
         return Answer(
             respondent.id,
             text,
-            "llm" if text else "rules_fallback",
+            source,
             int((perf_counter() - started) * 1000),
             response.model,
             response.provider,

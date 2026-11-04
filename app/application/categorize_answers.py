@@ -14,6 +14,7 @@ from app.domain.categorization import (
 )
 from app.integrations.llm.base import ChatModel
 from app.prompts.category_prompt import (
+    build_answer_classification_messages,
     build_categorization_plan_messages,
     build_direct_categorization_messages,
 )
@@ -180,6 +181,8 @@ def apply_classification(
                 if matched_id is not None:
                     valid_ids.append(matched_id)
             if dimension.mode == "single":
+                if any(key[0] == dimension.id for key in seen):
+                    continue
                 valid_ids = valid_ids[:1]
             for category_id in valid_ids:
                 key = (dimension.id, category_id)
@@ -323,6 +326,11 @@ class CategorizeAnswers:
         if self.model is None or not answers:
             return answers, plan
         try:
+            if plan is not None:
+                response = await self.model.generate(
+                    build_answer_classification_messages(question, answers, plan)
+                )
+                return apply_classification(answers, plan, response.content), plan
             response = await self.model.generate(
                 build_direct_categorization_messages(question, answers)
             )

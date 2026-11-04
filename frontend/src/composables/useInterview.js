@@ -25,24 +25,28 @@ export function useInterview() {
     }
   }
 
-  async function start(respondentCount, seed) {
-    interview.value = await execute(() =>
-      apiClient.startInterview({
+  async function start(respondentCount, seed, brief = {}) {
+    await execute(async () => {
+      interview.value = await apiClient.startInterview({
         respondent_count: respondentCount,
-        seed: seed === "" ? null : Number(seed),
-      }),
-    );
-    profileQuality.value = await apiClient.getProfileQuality(interview.value.id);
-    await refreshHistory();
+        seed: seed === "" || seed == null ? null : Number(seed),
+        ...brief,
+      });
+      profileQuality.value = await apiClient.getProfileQuality(interview.value.id);
+      await refreshHistory();
+    });
   }
 
   async function ask(question) {
-    if (!interview.value) return;
+    if (!interview.value || loading.value) return;
+    const current = interview.value;
     pendingQuestion.value = question;
     try {
-      const run = await execute(() => apiClient.askQuestion(interview.value.id, question));
-      interview.value.questions.push(run);
-      await refreshHistory();
+      await execute(async () => {
+        const run = await apiClient.askQuestion(current.id, question);
+        current.questions.push(run);
+        await refreshHistory();
+      });
     } finally {
       pendingQuestion.value = "";
     }
@@ -60,14 +64,22 @@ export function useInterview() {
   }
 
   async function refreshHistory() {
-    history.value = await apiClient.listInterviews();
+    try {
+      history.value = await apiClient.listInterviews();
+    } catch (caught) {
+      error.value = caught instanceof Error ? caught.message : "Не удалось загрузить историю";
+      throw caught;
+    }
   }
 
   async function open(interviewId) {
-    interview.value = await execute(() => apiClient.getInterview(interviewId));
-    profileQuality.value = await apiClient.getProfileQuality(interviewId);
-    selectedRun.value = null;
-    pendingQuestion.value = "";
+    if (loading.value) return;
+    await execute(async () => {
+      interview.value = await apiClient.getInterview(interviewId);
+      profileQuality.value = await apiClient.getProfileQuality(interviewId);
+      selectedRun.value = null;
+      pendingQuestion.value = "";
+    });
   }
 
   function newChat() {

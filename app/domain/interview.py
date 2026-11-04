@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from app.domain.analysis import AnalysisResult
 from app.domain.answer import Answer
 from app.domain.categorization import CategorizationPlan
 from app.domain.respondent import Respondent
+from app.domain.task import TaskData
 
 
 def utc_now() -> datetime:
@@ -20,6 +21,7 @@ class QuestionRun:
     analysis: AnalysisResult
     categorization_plan: CategorizationPlan | None = None
     created_at: datetime = field(default_factory=utc_now)
+    provenance: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -31,6 +33,12 @@ class Interview:
     status: Literal["active", "closed"] = "active"
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
+    title: str = "Новое исследование"
+    objective: str = ""
+    audience: str = ""
+    seed: int | None = None
+    task_snapshot: TaskData | None = None
+    provenance: dict[str, Any] = field(default_factory=dict)
 
     def add_question(self, question_run: QuestionRun) -> None:
         if self.status != "active":

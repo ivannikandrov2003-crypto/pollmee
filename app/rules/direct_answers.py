@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.domain.respondent import Respondent
+from app.rules.context_selection import category_keys
 
 
 @dataclass(slots=True, frozen=True)
@@ -96,7 +97,12 @@ def resolve_direct_answer(
         marker in q for marker in ("покуп", "берете", "берёте", "заказыва")
     )
     category_behavior = _dict(profile.get("category_behavior"))
-    for category, raw_values in category_behavior.items():
+    categories = category_keys(profile, question)
+    # A single direct fact cannot answer an ambiguous or multi-category question.
+    if len(categories) != 1:
+        return None
+    for category in categories:
+        raw_values = category_behavior[category]
         values = _dict(raw_values)
         context = {"category": category}
         if asks_purchase_frequency and values.get("purchase_frequency"):

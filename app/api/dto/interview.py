@@ -13,8 +13,11 @@ from app.domain.respondent import Respondent
 
 class StartInterviewRequest(BaseModel):
     respondent_count: int = Field(default=8, ge=1, le=1000)
-    seed: int | None = None
+    seed: int | None = Field(default=None, ge=-(2**53 - 1), le=2**53 - 1)
     task_dir: str | None = Field(default=None, max_length=1000)
+    title: str = Field(default="Новое исследование", max_length=200)
+    objective: str = Field(default="", max_length=4000)
+    audience: str = Field(default="", max_length=2000)
 
 
 class AskQuestionRequest(BaseModel):
@@ -149,6 +152,7 @@ class QuestionRunDTO(BaseModel):
     analysis: AnalysisDTO
     categorization_plan: CategorizationPlanDTO | None
     created_at: datetime
+    provenance: dict[str, Any]
 
 
 class InterviewDTO(BaseModel):
@@ -159,6 +163,11 @@ class InterviewDTO(BaseModel):
     questions: list[QuestionRunDTO]
     created_at: datetime
     updated_at: datetime
+    title: str
+    objective: str
+    audience: str
+    seed: int | None
+    provenance: dict[str, Any]
 
 
 def respondent_dto(item: Respondent, index: int) -> RespondentDTO:
@@ -298,6 +307,7 @@ def question_dto(item: QuestionRun) -> QuestionRunDTO:
         analysis=analysis_dto(item.analysis),
         categorization_plan=categorization_plan_dto(item.categorization_plan),
         created_at=item.created_at,
+        provenance=item.provenance,
     )
 
 
@@ -313,4 +323,9 @@ def interview_dto(item: Interview) -> InterviewDTO:
         questions=[question_dto(question) for question in item.questions],
         created_at=item.created_at,
         updated_at=item.updated_at,
+        title=item.title,
+        objective=item.objective,
+        audience=item.audience,
+        seed=item.seed,
+        provenance=item.provenance,
     )

@@ -2,7 +2,8 @@ import asyncio
 import copy
 from typing import Protocol
 
-from app.domain.interview import Interview
+from app.core.errors import InterviewNotFoundError, InvalidInterviewStateError
+from app.domain.interview import Interview, QuestionRun
 
 
 class InterviewStorage(Protocol):
@@ -13,6 +14,8 @@ class InterviewStorage(Protocol):
     async def list(self) -> list[Interview]: ...
 
     async def delete(self, interview_id: str) -> None: ...
+
+    async def append_question(self, interview_id: str, run: QuestionRun) -> None: ...
 
 
 class MemoryInterviewStorage:
@@ -41,3 +44,12 @@ class MemoryInterviewStorage:
     async def delete(self, interview_id: str) -> None:
         async with self._lock:
             self._items.pop(interview_id, None)
+
+    async def append_question(self, interview_id: str, run: QuestionRun) -> None:
+        async with self._lock:
+            interview = self._items.get(interview_id)
+            if interview is None:
+                raise InterviewNotFoundError(f"Interview {interview_id} was not found")
+            if interview.status != "active":
+                raise InvalidInterviewStateError("Interview is not active")
+            interview.add_question(copy.deepcopy(run))

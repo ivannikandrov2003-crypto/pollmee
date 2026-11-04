@@ -45,6 +45,13 @@ h2 { margin-bottom: 0; font-size: 18px; letter-spacing: -.025em; }
 .welcome { width: 100%; padding-top: 5vh; }
 .welcome .lead { max-width: 620px; color: var(--muted); font-size: 18px; line-height: 1.6; }
 .start-form { display: flex; align-items: end; gap: 12px; margin-top: 38px; }
+.research-form { display: grid; gap: 14px; max-width: 700px; }
+.research-form > label input, .research-form > label textarea { width: 100%; }
+.research-form textarea { display: block; margin-top: 7px; }
+.research-form .start-form { margin-top: 0; flex-wrap: wrap; }
+.form-note, .research-description { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0; }
+.research-description { max-width: 780px; margin-top: 8px; white-space: pre-wrap; }
+button:disabled { cursor: default; opacity: .55; }
 label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 input { display: block; width: 150px; margin-top: 7px; padding: 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
 .primary, .ghost { border: 0; border-radius: 4px; padding: 14px 20px; font-weight: 700; }
