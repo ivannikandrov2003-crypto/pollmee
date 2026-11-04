@@ -75,7 +75,11 @@ onMounted(() => safely(state.refreshHistory));
           @ask="(question) => safely(() => state.ask(question))"
           @show-answers="state.selectedRun.value = $event"
         />
-        <ChartView :chart="state.latestRun.value?.analysis.chart" />
+        <ChartView
+          :interview-id="state.interview.value.id"
+          :run="state.latestRun.value"
+          :quality="state.profileQuality.value"
+        />
         </div>
       </div>
     </template>

@@ -9,6 +9,7 @@ export function useInterview() {
   const pendingQuestion = ref("");
   const loading = ref(false);
   const error = ref("");
+  const profileQuality = ref(null);
   const latestRun = computed(() => interview.value?.questions.at(-1) || null);
 
   async function execute(action) {
@@ -31,6 +32,7 @@ export function useInterview() {
         seed: seed === "" ? null : Number(seed),
       }),
     );
+    profileQuality.value = await apiClient.getProfileQuality(interview.value.id);
     await refreshHistory();
   }
 
@@ -51,6 +53,7 @@ export function useInterview() {
       await execute(() => apiClient.closeInterview(interview.value.id));
     }
     interview.value = null;
+    profileQuality.value = null;
     selectedRun.value = null;
     pendingQuestion.value = "";
     await refreshHistory();
@@ -62,12 +65,14 @@ export function useInterview() {
 
   async function open(interviewId) {
     interview.value = await execute(() => apiClient.getInterview(interviewId));
+    profileQuality.value = await apiClient.getProfileQuality(interviewId);
     selectedRun.value = null;
     pendingQuestion.value = "";
   }
 
   function newChat() {
     interview.value = null;
+    profileQuality.value = null;
     selectedRun.value = null;
     pendingQuestion.value = "";
     error.value = "";
@@ -81,6 +86,7 @@ export function useInterview() {
     selectedRun,
     loading,
     error,
+    profileQuality,
     start,
     ask,
     stop,

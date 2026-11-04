@@ -4,14 +4,20 @@ from fastapi import APIRouter, Depends, Response, status
 
 from app.api.deps import Services, get_services
 from app.api.dto.interview import (
+    AnalyticsDTO,
+    AnalyticsRequest,
     AskQuestionRequest,
     InterviewDTO,
+    ProfileQualityDTO,
     QuestionRunDTO,
     StartInterviewRequest,
+    analytics_dto,
     interview_dto,
     question_dto,
 )
+from app.application.profile_analytics import build_analytics, filter_options
 from app.core.errors import InterviewNotFoundError
+from app.rules.profile_quality import assess_profile_quality
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
 ServicesDep = Annotated[Services, Depends(get_services)]
@@ -48,6 +54,43 @@ async def ask_question(
 ) -> QuestionRunDTO:
     result = await services.ask_question.execute(interview_id, payload.question.strip())
     return question_dto(result)
+
+
+@router.get("/{interview_id}/profile-quality", response_model=ProfileQualityDTO)
+async def get_profile_quality(
+    interview_id: str, services: ServicesDep
+) -> ProfileQualityDTO:
+    interview = await services.storage.get(interview_id)
+    if interview is None:
+        raise InterviewNotFoundError(f"Interview {interview_id} was not found")
+    return ProfileQualityDTO(
+        **assess_profile_quality([item.profile for item in interview.respondents])
+    )
+
+
+@router.post(
+    "/{interview_id}/questions/{question_id}/analytics", response_model=AnalyticsDTO
+)
+async def get_question_analytics(
+    interview_id: str,
+    question_id: str,
+    payload: AnalyticsRequest,
+    services: ServicesDep,
+) -> AnalyticsDTO:
+    interview = await services.storage.get(interview_id)
+    if interview is None:
+        raise InterviewNotFoundError(f"Interview {interview_id} was not found")
+    run = next((item for item in interview.questions if item.id == question_id), None)
+    if run is None:
+        raise InterviewNotFoundError(f"Question run {question_id} was not found")
+    result = build_analytics(
+        interview.respondents,
+        run.answers,
+        filters=payload.filters,
+        cross_tab_field=payload.cross_tab_field,
+        compare_field=payload.compare_field,
+    )
+    return analytics_dto(result, filter_options(interview.respondents))
 
 
 @router.post("/{interview_id}/close", response_model=InterviewDTO)

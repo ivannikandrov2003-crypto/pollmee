@@ -21,6 +21,12 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify({ question }),
     }),
+  getProfileQuality: (id) => request(`/api/v1/interviews/${id}/profile-quality`),
+  getAnalytics: (id, questionId, payload) =>
+    request(`/api/v1/interviews/${id}/questions/${questionId}/analytics`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   closeInterview: (id) =>
     request(`/api/v1/interviews/${id}/close`, { method: "POST" }),
   deleteInterview: (id) =>

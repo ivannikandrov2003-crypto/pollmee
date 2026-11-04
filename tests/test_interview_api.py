@@ -63,3 +63,30 @@ def test_interview_history_keeps_closed_sessions() -> None:
 
 def test_health() -> None:
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_quality_and_question_analytics_are_available() -> None:
+    interview = client.post(
+        "/api/v1/interviews", json={"respondent_count": 3, "seed": 42}
+    ).json()
+    quality = client.get(f"/api/v1/interviews/{interview['id']}/profile-quality")
+    assert quality.status_code == 200
+    assert quality.json()["status"] == "pass"
+
+    run = client.post(
+        f"/api/v1/interviews/{interview['id']}/questions",
+        json={"question": "Какой магазин вы обычно выбираете?"},
+    ).json()
+    analytics = client.post(
+        f"/api/v1/interviews/{interview['id']}/questions/{run['id']}/analytics",
+        json={
+            "filters": {"work_format": ["офис"]},
+            "cross_tab_field": "age_group",
+            "compare_field": "work_format",
+        },
+    )
+    assert analytics.status_code == 200
+    payload = analytics.json()
+    assert payload["selected_respondents"] <= payload["total_respondents"]
+    assert "work_format" in payload["filter_options"]
+    assert payload["cross_table"]["field"] == "age_group"

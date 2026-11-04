@@ -61,6 +61,16 @@ def resolve_direct_answer(
         profession = socioeconomic.get("profession") or socioeconomic.get("employment")
         if profession:
             return DirectAnswer(f"Моя занятость: {profession}.")
+    if any(
+        marker in q for marker in ("график работ", "работаете 5/2", "работаете 2/2")
+    ):
+        schedule = socioeconomic.get("work_schedule")
+        if schedule:
+            return DirectAnswer(f"Мой рабочий график — {schedule}.")
+    if any(marker in q for marker in ("удален", "удалён", "офис", "гибрид")):
+        work_format = socioeconomic.get("work_format")
+        if work_format:
+            return DirectAnswer(f"Формат моей работы — {work_format}.")
     if any(marker in q for marker in ("личный доход", "сколько зарабаты")):
         income = socioeconomic.get("personal_income")
         if income:

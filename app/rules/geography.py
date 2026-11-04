@@ -1,0 +1,326 @@
+"""Russian city profiles used when generating synthetic respondents."""
+
+from dataclasses import dataclass
+from random import Random
+
+
+@dataclass(frozen=True, slots=True)
+class CityProfile:
+    city: str
+    federal_district: str
+    settlement_type: str
+    regional_cluster: str
+    weight: int
+    quick_commerce_available: bool
+    store_delivery_available: bool
+    offline_networks: tuple[str, ...]
+
+
+_MAJOR = ("Пятёрочка", "Магнит", "Лента", "Перекрёсток")
+_STANDARD = ("Пятёрочка", "Магнит", "локальные магазины")
+_LOCAL = ("Магнит", "локальные магазины")
+
+# Availability is a modelling assumption about plausible access, not a live
+# retailer coverage directory for every neighbourhood.
+CITY_PROFILES: tuple[CityProfile, ...] = (
+    CityProfile(
+        "Москва", "Центральный", "мегаполис", "столичные рынки", 10, True, True, _MAJOR
+    ),
+    CityProfile(
+        "Санкт-Петербург",
+        "Северо-Западный",
+        "мегаполис",
+        "столичные рынки",
+        7,
+        True,
+        True,
+        _MAJOR,
+    ),
+    CityProfile(
+        "Новосибирск",
+        "Сибирский",
+        "город-миллионник",
+        "крупный региональный центр",
+        4,
+        True,
+        True,
+        _MAJOR,
+    ),
+    CityProfile(
+        "Екатеринбург",
+        "Уральский",
+        "город-миллионник",
+        "крупный региональный центр",
+        4,
+        True,
+        True,
+        _MAJOR,
+    ),
+    CityProfile(
+        "Казань",
+        "Приволжский",
+        "город-миллионник",
+        "крупный региональный центр",
+        4,
+        True,
+        True,
+        _MAJOR,
+    ),
+    CityProfile(
+        "Нижний Новгород",
+        "Приволжский",
+        "город-миллионник",
+        "крупный региональный центр",
+        3,
+        True,
+        True,
+        _MAJOR,
+    ),
+    CityProfile(
+        "Челябинск",
+        "Уральский",
+        "город-миллионник",
+        "индустриальный регион",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Самара",
+        "Приволжский",
+        "город-миллионник",
+        "крупный региональный центр",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Омск",
+        "Сибирский",
+        "город-миллионник",
+        "индустриальный регион",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Ростов-на-Дону",
+        "Южный",
+        "город-миллионник",
+        "южный регион",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Уфа",
+        "Приволжский",
+        "город-миллионник",
+        "крупный региональный центр",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Красноярск",
+        "Сибирский",
+        "город-миллионник",
+        "индустриальный регион",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Пермь",
+        "Приволжский",
+        "город-миллионник",
+        "индустриальный регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Воронеж",
+        "Центральный",
+        "город-миллионник",
+        "крупный региональный центр",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Волгоград",
+        "Южный",
+        "город-миллионник",
+        "южный регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Краснодар",
+        "Южный",
+        "город-миллионник",
+        "южный регион",
+        3,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Саратов",
+        "Приволжский",
+        "областной центр",
+        "среднероссийский регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Тюмень",
+        "Уральский",
+        "областной центр",
+        "средний+ доход",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Ижевск",
+        "Приволжский",
+        "областной центр",
+        "среднероссийский регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Ярославль",
+        "Центральный",
+        "областной центр",
+        "среднероссийский регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Владивосток",
+        "Дальневосточный",
+        "областной центр",
+        "дальневосточный регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Хабаровск",
+        "Дальневосточный",
+        "областной центр",
+        "дальневосточный регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Калининград",
+        "Северо-Западный",
+        "областной центр",
+        "западный эксклав",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Тула",
+        "Центральный",
+        "областной центр",
+        "среднероссийский регион",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Томск",
+        "Сибирский",
+        "областной центр",
+        "университетский город",
+        2,
+        True,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Барнаул",
+        "Сибирский",
+        "областной центр",
+        "среднероссийский регион",
+        2,
+        False,
+        True,
+        _STANDARD,
+    ),
+    CityProfile(
+        "Псков",
+        "Северо-Западный",
+        "малый город",
+        "среднероссийский регион",
+        1,
+        False,
+        True,
+        _LOCAL,
+    ),
+    CityProfile(
+        "Кострома",
+        "Центральный",
+        "малый город",
+        "среднероссийский регион",
+        1,
+        False,
+        True,
+        _LOCAL,
+    ),
+    CityProfile(
+        "Тобольск",
+        "Уральский",
+        "малый город",
+        "среднероссийский регион",
+        1,
+        False,
+        False,
+        _LOCAL,
+    ),
+    CityProfile(
+        "Биробиджан",
+        "Дальневосточный",
+        "малый город",
+        "дальневосточный регион",
+        1,
+        False,
+        False,
+        _LOCAL,
+    ),
+)
+
+
+def choose_city(random: Random) -> CityProfile:
+    return random.choices(
+        CITY_PROFILES, weights=[item.weight for item in CITY_PROFILES], k=1
+    )[0]
+

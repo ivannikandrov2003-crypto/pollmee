@@ -3,6 +3,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.application.profile_analytics import AnalyticsResult
 from app.domain.analysis import AnalysisResult
 from app.domain.answer import Answer
 from app.domain.categorization import CategorizationPlan
@@ -18,6 +19,12 @@ class StartInterviewRequest(BaseModel):
 
 class AskQuestionRequest(BaseModel):
     question: str = Field(min_length=2, max_length=2000)
+
+
+class AnalyticsRequest(BaseModel):
+    filters: dict[str, list[str]] = Field(default_factory=dict)
+    cross_tab_field: str | None = None
+    compare_field: str | None = None
 
 
 class RespondentDTO(BaseModel):
@@ -85,6 +92,54 @@ class AnalysisDTO(BaseModel):
     source: str
     model: str | None
     provider: str | None
+
+
+class AnalyticPointDTO(BaseModel):
+    label: str
+    count: int
+    respondent_ids: list[str]
+
+
+class CrossTableDTO(BaseModel):
+    field: str
+    columns: list[str]
+    rows: list["CrossTableRowDTO"]
+    column_totals: list[int]
+
+
+class CrossTableRowDTO(BaseModel):
+    label: str
+    counts: list[int]
+
+
+class SegmentDTO(BaseModel):
+    label: str
+    respondent_count: int
+    deltas_pp: dict[str, float]
+
+
+class SegmentComparisonDTO(BaseModel):
+    field: str
+    baseline: str
+    segments: list[SegmentDTO]
+
+
+class AnalyticsDTO(BaseModel):
+    total_respondents: int
+    selected_respondents: int
+    points: list[AnalyticPointDTO]
+    filters: dict[str, list[str]]
+    filter_options: dict[str, list[str]]
+    cross_table: CrossTableDTO | None
+    comparison: SegmentComparisonDTO | None
+
+
+class ProfileQualityDTO(BaseModel):
+    status: str
+    respondent_count: int
+    missing_fields: dict[str, int]
+    causal_conflicts: dict[str, int]
+    distributions: dict[str, dict[str, int]]
 
 
 class QuestionRunDTO(BaseModel):
@@ -184,6 +239,54 @@ def analysis_dto(item: AnalysisResult) -> AnalysisDTO:
         source=item.source,
         model=item.model,
         provider=item.provider,
+    )
+
+
+def analytics_dto(
+    item: AnalyticsResult, filter_options: dict[str, tuple[str, ...]]
+) -> AnalyticsDTO:
+    cross_table = None
+    if item.cross_table is not None:
+        cross_table = CrossTableDTO(
+            field=item.cross_table.field,
+            columns=list(item.cross_table.columns),
+            rows=[
+                CrossTableRowDTO(label=label, counts=list(counts))
+                for label, counts in item.cross_table.rows
+            ],
+            column_totals=list(item.cross_table.column_totals),
+        )
+    comparison = None
+    if item.comparison is not None:
+        comparison = SegmentComparisonDTO(
+            field=item.comparison.field,
+            baseline=item.comparison.baseline,
+            segments=[
+                SegmentDTO(
+                    label=label,
+                    respondent_count=count,
+                    deltas_pp=dict(deltas),
+                )
+                for label, count, deltas in item.comparison.segments
+            ],
+        )
+    return AnalyticsDTO(
+        total_respondents=item.total_respondents,
+        selected_respondents=item.selected_respondents,
+        points=[
+            AnalyticPointDTO(
+                label=point.label,
+                count=point.count,
+                respondent_ids=list(point.respondent_ids),
+            )
+            for point in item.points
+        ],
+        filters={field: list(values) for field, values in item.filters.items()},
+        filter_options={
+            field: list(values) for field, values in filter_options.items()
+        },
+        cross_table=cross_table,
+        comparison=comparison,
     )
 
 
