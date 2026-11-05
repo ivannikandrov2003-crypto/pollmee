@@ -1,4 +1,4 @@
-"""Version the inputs of an in-memory research run without storing credentials."""
+"""Version the inputs of a research run without storing credentials."""
 
 import hashlib
 import json
@@ -32,6 +32,14 @@ def model_settings(settings: Settings) -> dict[str, Any]:
             model=settings.ollama_model,
             temperature=settings.ollama_temperature,
             timeout=settings.ollama_timeout,
+        )
+    elif provider in {"claude", "anthropic"}:
+        result.update(
+            model=settings.anthropic_model,
+            temperature=settings.anthropic_temperature,
+            max_tokens=settings.anthropic_max_tokens,
+            timeout=settings.anthropic_timeout,
+            api_version=settings.anthropic_api_version,
         )
     elif provider == "yandex":
         result.update(

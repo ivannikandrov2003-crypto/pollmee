@@ -1,8 +1,22 @@
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
+from app.api.deps import get_services
+from app.integrations.storage.sqlite import SQLiteInterviewStorage
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def isolated_storage(tmp_path: Path) -> None:
+    services = get_services()
+    storage = SQLiteInterviewStorage(tmp_path / "pollmee.sqlite3")
+    services.storage = storage
+    services.start_interview.storage = storage
+    services.ask_question.storage = storage
 
 
 def test_interview_lifecycle() -> None:

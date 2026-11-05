@@ -1,5 +1,6 @@
 from app.core.config import Settings
 from app.integrations.llm.base import ChatModel
+from app.integrations.llm.claude import ClaudeChatModel, ClaudeConfig
 from app.integrations.llm.gigachat import GigaChatConfig, GigaChatModel
 from app.integrations.llm.ollama import OllamaChatModel, OllamaConfig
 from app.integrations.llm.yandex import YandexChatModel, YandexConfig
@@ -16,6 +17,20 @@ def create_chat_model(settings: Settings) -> ChatModel | None:
                 settings.ollama_model,
                 settings.ollama_temperature,
                 settings.ollama_timeout,
+            )
+        )
+    if provider in {"claude", "anthropic", "omniroute"}:
+        if not settings.anthropic_api_key:
+            raise ValueError("ANTHROPIC_API_KEY is required")
+        return ClaudeChatModel(
+            ClaudeConfig(
+                settings.anthropic_api_key,
+                settings.anthropic_model,
+                settings.anthropic_base_url,
+                settings.anthropic_temperature,
+                settings.anthropic_max_tokens,
+                settings.anthropic_timeout,
+                settings.anthropic_api_version,
             )
         )
     if provider == "yandex":

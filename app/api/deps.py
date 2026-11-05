@@ -11,12 +11,13 @@ from app.application.start_interview import StartInterview
 from app.core.config import Settings, get_settings
 from app.integrations.llm.factory import create_chat_model
 from app.integrations.llm.tracing import TracedChatModel
-from app.integrations.storage.memory import MemoryInterviewStorage
+from app.integrations.storage.base import InterviewStorage
+from app.integrations.storage.sqlite import SQLiteInterviewStorage
 
 
 @dataclass(slots=True)
 class Services:
-    storage: MemoryInterviewStorage
+    storage: InterviewStorage
     start_interview: StartInterview
     ask_question: AskQuestion
 
@@ -24,7 +25,7 @@ class Services:
 @lru_cache
 def get_services() -> Services:
     settings: Settings = get_settings()
-    storage = MemoryInterviewStorage()
+    storage = SQLiteInterviewStorage(settings.database_path)
     model = create_chat_model(settings)
     if model is not None:
         model = TracedChatModel(model)

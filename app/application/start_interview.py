@@ -6,7 +6,7 @@ from app.application.provenance import code_versions, fingerprint, model_setting
 from app.core.config import Settings
 from app.domain.interview import Interview
 from app.integrations.docs.task_loader import load_task_data
-from app.integrations.storage.memory import InterviewStorage
+from app.integrations.storage.base import InterviewStorage
 
 
 class StartInterview:

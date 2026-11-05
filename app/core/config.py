@@ -13,6 +13,10 @@ class Settings(BaseSettings):
         validation_alias="FRONTEND_ORIGINS",
     )
     data_dir: Path = Path("data")
+    database_path: Path = Field(
+        default=Path("data/pollmee.sqlite3"),
+        validation_alias="INTERVIEW_DATABASE_PATH",
+    )
     respondents_path: Path = Path("data/respondents.json")
     skill_path: Path = Path("data/skill.md")
     docs_dir: Path | None = Field(
@@ -28,6 +32,14 @@ class Settings(BaseSettings):
     ollama_model: str = "gpt-oss:20b"
     ollama_temperature: float = 0.7
     ollama_timeout: float = Field(default=120.0, gt=0)
+
+    anthropic_api_key: str = ""
+    anthropic_model: str = "kr/claude-sonnet-4.5"
+    anthropic_base_url: str = "http://localhost:20128/v1"
+    anthropic_temperature: float = 0.7
+    anthropic_max_tokens: int = Field(default=1024, ge=1)
+    anthropic_timeout: float = Field(default=120.0, gt=0)
+    anthropic_api_version: str = "2023-06-01"
 
     yandex_api_key: str = ""
     yandex_folder_id: str = ""
