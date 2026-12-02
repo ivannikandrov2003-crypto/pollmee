@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AccountMenu from "./components/AccountMenu.vue";
 import AuthPanel from "./components/AuthPanel.vue";
@@ -17,16 +17,14 @@ const state = useInterview();
 const session = ref(null);
 const authLoading = ref(true);
 const accountError = ref('');
-const topicId = ref('');
 const managementOpen = ref(false);
-const topics = computed(() => session.value?.topics || []);
 function applySession(value) {
   accountError.value = '';
   session.value = value;
   setCsrfToken(value.csrf_token);
 }
 function clearSession() {
-  session.value = null; setCsrfToken(''); topicId.value = '';
+  session.value = null; setCsrfToken('');
   state.newChat(); state.history.value = []; managementOpen.value = false;
 }
 function showWorkspace(manage) {
@@ -41,7 +39,6 @@ watch(() => session.value?.user.id, async (id) => {
   state.newChat(); state.history.value = [];
   if (id) await safely(state.refreshHistory);
 });
-watch(topics, (values) => { if (!values.some((item) => item.id === topicId.value)) topicId.value = values[0]?.id || ''; });
 
 const profilesOpen = ref(false);
 
@@ -105,12 +102,10 @@ onBeforeUnmount(() => window.removeEventListener('pollmee:unauthorized', clearSe
         <p class="eyebrow">Новая исследовательская сессия</p>
         <h1>Спросите аудиторию<br /><em>до запуска поля.</em></h1>
         <p class="lead">Создайте пул респондентов, задавайте вопросы и сразу наблюдайте структуру ответов.</p>
-        <p v-if="!topics.length" class="account-note">Нет доступных тематик. Обратитесь к администратору.</p>
-        <form class="start-form" @submit.prevent="safely(() => state.start(count, seed, { topic_id: topicId }))">
-          <label>Тематика<select v-model="topicId" required :disabled="state.loading.value"><option v-if="!topics.length" value="">Нет доступных тематик</option><option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.title }}</option></select></label>
+        <form class="start-form" @submit.prevent="safely(() => state.start(count, seed))">
           <label>Респондентов<input v-model.number="count" required type="number" min="1" max="1000" /></label>
           <label>Seed<input v-model="seed" type="number" step="1" min="-9007199254740991" max="9007199254740991" /></label>
-          <button class="primary" :disabled="state.loading.value || !topicId">Начать интервью</button>
+          <button class="primary" :disabled="state.loading.value">Начать интервью</button>
         </form>
         <p v-if="state.error.value" class="error">{{ state.error.value }}</p>
       </section>
@@ -118,7 +113,7 @@ onBeforeUnmount(() => window.removeEventListener('pollmee:unauthorized', clearSe
 
     <template v-else>
       <div class="session-title">
-        <div><p class="eyebrow">{{ state.interview.value.topic_title }} · Сессия {{ state.interview.value.id.slice(0, 8) }}</p><h1>Исследовательская комната</h1></div>
+        <div><p class="eyebrow">Сессия {{ state.interview.value.id.slice(0, 8) }}</p><h1>Исследовательская комната</h1></div>
         <button class="ghost" type="button" aria-haspopup="dialog" @click="profilesOpen = true">
           Посмотреть профили · {{ state.interview.value.respondents.length }}
         </button>

@@ -78,12 +78,11 @@ export function profileSections(profile = {}) {
     const rows = Object.entries(channels).map(([label, value]) => ({ label, value: display(value) })).filter((row) => row.value);
     if (rows.length) result.push({ title: "Частота покупок по каналам", rows });
   }
-  const categoryLabels = { yogurt: "Йогурты" };
   const categoryFields = { purchase_frequency: "Частота покупки", average_spend: "Расходы", choice_driver: "Критерий выбора", main_brand: "Основной бренд", preferred_brand: "Предпочитаемый бренд" };
   for (const [category, values] of Object.entries(profile.category_behavior || {})) {
     if (!values || typeof values !== "object") continue;
     const rows = Object.entries(categoryFields).map(([key, label]) => ({ label, value: display(values[key]) })).filter((row) => row.value);
-    if (rows.length) result.push({ title: `Покупки: ${categoryLabels[category] || category.replaceAll("_", " ")}`, rows });
+    if (rows.length) result.push({ title: `Покупки: ${category.replaceAll("_", " ")}`, rows });
   }
   return result;
 }

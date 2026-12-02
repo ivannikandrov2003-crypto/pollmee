@@ -5,7 +5,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_services
-from app.application.topic_guard import TopicGuard
 from app.domain.interview import Interview
 from app.main import app
 
@@ -19,7 +18,7 @@ def test_all_interview_routes_require_login(api_context):
         ("POST", "/interviews", {}),
         ("GET", "/interviews/unknown", None),
         ("GET", "/interviews/unknown/profile-quality", None),
-        ("POST", "/interviews/unknown/questions", {"question": "Йогурты?"}),
+        ("POST", "/interviews/unknown/questions", {"question": "Товары для дома?"}),
         ("POST", "/interviews/unknown/questions/q/analytics", {}),
         ("POST", "/interviews/unknown/close", None),
         ("DELETE", "/interviews/unknown", None),
@@ -48,23 +47,6 @@ def test_cookie_csrf_and_origin(api_context):
     assert client.get("/api/v1/auth/me").status_code == 401
 
 
-def test_malformed_guard_response_fails_closed(api_context):
-    from app.integrations.llm.base import ModelResponse
-
-    class BrokenModel:
-        async def generate(self, messages):
-            return ModelResponse('{"decision":"allow"}', "bad", "test")
-
-    get_services().topic_guard = TopicGuard(BrokenModel())
-    client = api_context.owner_client
-    created = client.post("/api/v1/interviews", json={}).json()
-    result = client.post(
-        f"/api/v1/interviews/{created['id']}/questions", json={"question": "Йогурты?"}
-    )
-    assert result.status_code == 503
-    assert client.get(f"/api/v1/interviews/{created['id']}").json()["questions"] == []
-
-
 def test_question_lease_blocks_second_author(api_context):
     from app.application.research_access import ResearchAccess
 
@@ -75,7 +57,7 @@ def test_question_lease_blocks_second_author(api_context):
     with access.question_lease(api_context.owner, interview, 60):
         result = client.post(
             f"/api/v1/interviews/{created['id']}/questions",
-            json={"question": "Йогурты?"},
+            json={"question": "Товары для дома?"},
         )
         assert result.status_code == 409
         assert (
@@ -85,52 +67,10 @@ def test_question_lease_blocks_second_author(api_context):
     assert (
         client.post(
             f"/api/v1/interviews/{created['id']}/questions",
-            json={"question": "Йогурты?"},
+            json={"question": "Товары для дома?"},
         ).status_code
         == 200
     )
-
-
-def test_scoped_profiles_do_not_copy_other_research_documents(api_context, tmp_path):
-    from app.application.generate_respondents import GenerateRespondents
-    from app.application.start_interview import StartInterview
-    from app.core.config import Settings
-    from app.integrations.storage.memory import MemoryInterviewStorage
-    from app.rules.profile_generation import generate_profiles
-
-    task = tmp_path / "research"
-    task.mkdir()
-    (task / "skill.md").write_text("SECRET_CHEESE_DOCUMENT")
-    (task / "response_categorization_framework.md").write_text("SECRET_OTHER_FRAMEWORK")
-    profile = generate_profiles(1, seed=42)[0]
-    profile["category_behavior"]["cheese"] = {"main_brand": "SECRET_CHEESE_BRAND"}
-    profile["private_other_study"] = "SECRET_OTHER_STUDY"
-    (task / "respondents.json").write_text(json.dumps([profile]))
-    generic = tmp_path / "generic.md"
-    generic.write_text("Generic respondent instructions")
-    settings = Settings(
-        _env_file=None, llm_provider="rules", skill_path=generic, docs_dir=task
-    )
-    start = StartInterview(
-        MemoryInterviewStorage(), GenerateRespondents(settings), settings
-    )
-    interview = asyncio.run(
-        start.execute(
-            1,
-            seed=42,
-            scope={
-                "id": "yogurt",
-                "title": "Йогурты",
-                "rules": "Только йогурты",
-                "profile_keys": ["йогурты"],
-            },
-        )
-    )
-    assert "cheese" not in interview.respondents[0].profile["category_behavior"]
-    assert "private_other_study" not in interview.respondents[0].profile
-    assert "SECRET_" not in json.dumps(interview.provenance)
-    assert "SECRET_" not in interview.task_snapshot.skill_text
-    assert interview.task_snapshot.categorization_framework == ""
 
 
 def test_close_reloads_after_lease_and_keeps_recent_question(api_context, monkeypatch):
@@ -152,7 +92,7 @@ def test_close_reloads_after_lease_and_keeps_recent_question(api_context, monkey
                 interview_id,
                 QuestionRun(
                     "recent",
-                    "Йогурты?",
+                    "Товары для дома?",
                     [],
                     AnalysisResult("Новый ответ", ChartData("categorical", "Ответы")),
                 ),
@@ -170,14 +110,18 @@ def test_why_question_uses_model_instead_of_repeating_brand_fact():
     from app.rules.direct_answers import resolve_direct_answer
 
     respondent = Respondent(
-        "r1", {"category_behavior": {"йогурты": {"main_brand": "Любимый бренд"}}}
+        "r1",
+        {"category_behavior": {"товары для дома": {"main_brand": "Любимый бренд"}}},
     )
     assert (
-        resolve_direct_answer(respondent, "Почему выбираете этот бренд йогурта?")
+        resolve_direct_answer(
+            respondent, "Почему выбираете этот бренд товара для дома?"
+        )
         is None
     )
     assert (
-        resolve_direct_answer(respondent, "Какой бренд йогурта покупаете?") is not None
+        resolve_direct_answer(respondent, "Какой бренд товара для дома покупаете?")
+        is not None
     )
 
 
@@ -217,7 +161,7 @@ def test_public_registration_hashes_secrets_and_normalizes_username(api_context)
         },
     )
     assert session.status_code == 200
-    assert session.json()["topics"][0]["id"] == "yogurt"
+    assert "topics" not in session.json()
     assert "companies" not in session.json()
 
 
@@ -300,7 +244,7 @@ def test_all_research_data_is_private_even_from_admin(api_context, as_admin):
     question = owner.post(
         f"/api/v1/interviews/{created['id']}/questions",
         json={
-            "question": "Как часто покупаете йогурт?",
+            "question": "Как часто покупаете товар для дома?",
         },
     ).json()
     other = (
@@ -312,7 +256,7 @@ def test_all_research_data_is_private_even_from_admin(api_context, as_admin):
     for method, suffix, data in [
         ("GET", "", None),
         ("GET", "/profile-quality", None),
-        ("POST", "/questions", {"question": "Йогурты?"}),
+        ("POST", "/questions", {"question": "Товары для дома?"}),
         ("POST", f"/questions/{question['id']}/analytics", {}),
         ("POST", "/close", None),
         ("DELETE", "", None),
@@ -421,7 +365,7 @@ def test_blocked_user_cannot_finish_inflight_question(api_context, monkeypatch):
     response = client.post(
         f"/api/v1/interviews/{created['id']}/questions",
         json={
-            "question": "Как часто покупаете йогурт?",
+            "question": "Как часто покупаете товар для дома?",
         },
     )
     assert response.status_code == 401
@@ -458,7 +402,10 @@ def test_migration_archives_companies_and_preserves_research_owners(
             "CREATE TABLE company_topics(company_id TEXT REFERENCES companies(id), "
             "topic_id TEXT REFERENCES topics(id))"
         )
-        db.execute("INSERT INTO company_topics VALUES ('old-company','yogurt')")
+        db.execute(
+            "INSERT INTO topics VALUES ('household','Товары для дома','Rules','[]',1)"
+        )
+        db.execute("INSERT INTO company_topics VALUES ('old-company','household')")
         db.execute(
             "CREATE TABLE invitations(id TEXT, "
             "company_id TEXT REFERENCES companies(id), "
@@ -517,3 +464,98 @@ def test_auth_rate_limit_is_preserved(api_context):
     with pytest.raises(AccessError) as error:
         accounts.throttle("test-ip", "unknown")
     assert error.value.status == 429
+
+
+def test_survey_and_questions_work_without_a_product_topic(api_context):
+    client = api_context.owner_client
+    created = client.post(
+        "/api/v1/interviews",
+        json={
+            "respondent_count": 2,
+            "seed": 42,
+        },
+    )
+    assert created.status_code == 201
+    interview = created.json()
+    assert interview["topic_id"] is None
+    assert interview["topic_title"] == ""
+    for respondent in interview["respondents"]:
+        categories = respondent["profile"].get("category_behavior", {})
+        assert not {"yogurt", "йогурты"}.intersection(categories)
+    run = client.post(
+        f"/api/v1/interviews/{interview['id']}/questions",
+        json={
+            "question": "Какие книги вы предпочитаете читать?",
+        },
+    )
+    assert run.status_code == 200, run.text
+    assert len(run.json()["answers"]) == 2
+    history = client.get("/api/v1/interviews").json()
+    assert history[0]["id"] == interview["id"]
+    assert len(history[0]["questions"]) == 1
+    question_id = run.json()["id"]
+    analytics = client.post(
+        f"/api/v1/interviews/{interview['id']}/questions/{question_id}/analytics",
+        json={},
+    )
+    assert analytics.status_code == 200
+
+
+def test_yogurt_dataset_migration_keeps_chat_and_other_profile_fields(api_context):
+    from app.domain.analysis import AnalysisResult, ChartData
+    from app.domain.interview import QuestionRun
+    from app.domain.respondent import Respondent
+    from app.domain.task import TaskData
+
+    storage = get_services().storage
+    profile = {
+        "social_demographics": {"age": 35},
+        "psychographics": {"price_sensitivity": "высокая"},
+        "category_behavior": {
+            "йогурты": {"main_brand": "Old product data"},
+            "товары для дома": {"main_brand": "Existing household data"},
+        },
+    }
+    interview = Interview(
+        id="old-product-chat",
+        respondents=[Respondent("r1", profile)],
+        created_by=api_context.owner.id,
+        topic_id="yogurt",
+        topic_snapshot={"id": "yogurt", "rules": "Old topic rules"},
+        task_snapshot=TaskData(skill_text="Old topic rules"),
+        questions=[
+            QuestionRun(
+                "old-question",
+                "Сколько вам лет?",
+                [],
+                AnalysisResult(
+                    "Сохранённая сводка", ChartData("categorical", "Ответы")
+                ),
+            )
+        ],
+    )
+    asyncio.run(storage.save(interview))
+    db = api_context.accounts.db
+    with db.connect() as connection:
+        connection.execute("DELETE FROM schema_migrations WHERE version=4")
+        connection.execute(
+            "INSERT INTO topics VALUES ('yogurt','Йогурты','Old topic rules','[]',1)"
+        )
+    db.migrate()
+    db.migrate()
+    response = api_context.owner_client.get("/api/v1/interviews/old-product-chat")
+    assert response.status_code == 200
+    migrated = response.json()
+    assert migrated["topic_id"] is None
+    assert migrated["topic_title"] == ""
+    clean_profile = migrated["respondents"][0]["profile"]
+    assert clean_profile["psychographics"] == profile["psychographics"]
+    assert clean_profile["category_behavior"] == {
+        "товары для дома": {"main_brand": "Existing household data"},
+    }
+    assert migrated["questions"][0]["question"] == "Сколько вам лет?"
+    assert migrated["questions"][0]["analysis"]["summary"] == "Сохранённая сводка"
+    persisted = asyncio.run(storage.get(interview.id))
+    assert persisted.task_snapshot is None
+    with db.connect() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM topics").fetchone()[0] == 0

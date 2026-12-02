@@ -14,7 +14,6 @@ from app.rules.causal_validation import validate_profile
 
 class StartInterviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    topic_id: str | None = None
     respondent_count: int = Field(default=8, ge=1, le=1000)
     seed: int | None = Field(default=None, ge=-(2**53 - 1), le=2**53 - 1)
     task_dir: str | None = Field(default=None, max_length=1000)

@@ -4,15 +4,6 @@ import json
 import sqlite3
 from pathlib import Path
 
-YOGURT_RULES = """Разрешены исследования йогуртов: покупка, употребление, цена,
-вкус, состав, упаковка, бренды, каналы покупки и причины выбора. Можно спрашивать
-общие характеристики респондента для сегментации. Сравнения с другими продуктами
-допустимы только для объяснения выбора или замены йогурта. Самостоятельное
-исследование сыра, творога и любых других категорий запрещено. Пример: «Какие
-бренды сыра покупаете?» — deny; «Что выбираете вместо йогурта и почему?» — allow.
-Если непонятно, о каком продукте речь, попроси уточнить. Короткое продолжение
-«А почему?» оценивай с учётом истории текущего чата."""
-
 
 class Database:
     def __init__(self, path: Path) -> None:
@@ -77,11 +68,6 @@ class Database:
                 "PRIMARY KEY REFERENCES interviews(id) ON DELETE CASCADE, token "
                 "TEXT NOT NULL, user_id TEXT NOT NULL, expires_at REAL NOT NULL)"
             )
-            db.execute(
-                "INSERT OR IGNORE INTO topics(id,title,rules,profile_keys) "
-                "VALUES ('yogurt','Йогурты',?,?)",
-                (YOGURT_RULES, '["йогурты","йогурт","yogurt"]'),
-            )
             if not db.execute(
                 "SELECT 1 FROM schema_migrations WHERE version=3"
             ).fetchone():
@@ -100,6 +86,11 @@ class Database:
                     "json_extract(payload,'$.created_by') IS NOT created_by"
                 )
                 db.execute("INSERT INTO schema_migrations VALUES (3)")
+            if not db.execute(
+                "SELECT 1 FROM schema_migrations WHERE version=4"
+            ).fetchone():
+                self._remove_yogurt_dataset(db)
+                db.execute("INSERT INTO schema_migrations VALUES (4)")
 
     @staticmethod
     def _archive_companies(db: sqlite3.Connection) -> None:
@@ -130,3 +121,45 @@ class Database:
         for name in legacy_tables:
             if name in tables:
                 db.execute(f"DROP TABLE {name}")
+
+    @staticmethod
+    def _remove_yogurt_dataset(db: sqlite3.Connection) -> None:
+        from app.application.provenance import fingerprint
+
+        category_keys = {"yogurt", "yogurts", "йогурт", "йогурты"}
+        for row in db.execute("SELECT id,payload,topic_id FROM interviews").fetchall():
+            payload = json.loads(row["payload"])
+            changed = False
+            for respondent in payload.get("respondents", []):
+                categories = respondent.get("profile", {}).get("category_behavior", {})
+                for key in list(categories):
+                    if key.casefold() in category_keys:
+                        del categories[key]
+                        changed = True
+            if (payload.get("topic_id") or row["topic_id"]) in category_keys:
+                payload["topic_id"] = None
+                payload["topic_snapshot"] = {}
+                payload["task_dir"] = None
+                payload["task_snapshot"] = None
+                provenance = payload.setdefault("provenance", {})
+                provenance["skill_text"] = ""
+                provenance["categorization_framework"] = ""
+                changed = True
+            if changed:
+                provenance = payload.setdefault("provenance", {})
+                provenance["profiles_sha256"] = fingerprint(
+                    [
+                        respondent["profile"]
+                        for respondent in payload.get("respondents", [])
+                    ]
+                )
+                provenance["dataset_migration"] = "removed_yogurt_category"
+                db.execute(
+                    "UPDATE interviews SET payload=?,topic_id=? WHERE id=?",
+                    (
+                        json.dumps(payload, ensure_ascii=False),
+                        payload.get("topic_id"),
+                        row["id"],
+                    ),
+                )
+        db.execute("DELETE FROM topics WHERE lower(id) IN ('yogurt','yogurts')")

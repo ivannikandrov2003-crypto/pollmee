@@ -1,9 +1,7 @@
-import json
 import secrets
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any
 
 from app.application.accounts import Accounts, Actor
 from app.core.errors import AccessError
@@ -83,12 +81,3 @@ class ResearchAccess:
                     "DELETE FROM question_leases WHERE interview_id=? AND token=?",
                     (interview.id, token),
                 )
-
-
-def topic_snapshot(topic: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "id": topic["id"],
-        "title": topic["title"],
-        "rules": topic["rules"],
-        "profile_keys": json.loads(topic["profile_keys"]),
-    }

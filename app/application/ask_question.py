@@ -47,7 +47,6 @@ class AskQuestion:
         created_by: str | None = None,
         author_name: str = "",
         before_save: Callable[[], object] | None = None,
-        topic_check: dict[str, Any] | None = None,
     ) -> QuestionRun:
         interview = await self.storage.get(interview_id)
         if interview is None:
@@ -121,7 +120,6 @@ class AskQuestion:
             "skill_text": task.skill_text,
             "categorization_framework": task.categorization_framework,
             "llm_calls": calls,
-            "topic_check": topic_check,
             "uncategorized_respondents": sum(not item.categories for item in answers),
             "categorization_mode": (
                 "framework" if task.categorization_framework.strip() else "automatic"

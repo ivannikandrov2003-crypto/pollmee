@@ -337,22 +337,7 @@ def _shopping_context(channels: dict[str, str], random: Random) -> dict[str, str
 def _category_behavior(
     price: str, buyer_type: str, random: Random
 ) -> dict[str, dict[str, str]]:
-    dairy_brand = (
-        "проверенная марка"
-        if buyer_type == "бренд-ориентированный"
-        else "выбирает по цене и составу"
-    )
     return {
-        "йогурты": {
-            "purchase_frequency": random.choice(
-                ("ежедневно", "несколько раз в неделю", "раз в неделю")
-            ),
-            "average_spend": random.choice(
-                ("до 500 ₽", "500–1 000 ₽", "1 000–1 500 ₽")
-            ),
-            "choice_driver": "цена" if price == "высокая" else "состав и вкус",
-            "main_brand": dairy_brand,
-        },
         "готовая еда": {
             "purchase_frequency": random.choice(
                 ("несколько раз в неделю", "раз в неделю", "реже раза в месяц")

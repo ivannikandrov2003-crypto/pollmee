@@ -203,25 +203,8 @@ class Accounts:
             ).fetchone():
                 raise AccessError(401, "Аккаунт недоступен. Войдите снова.")
 
-    def topic(self, actor: Actor, topic_id: str) -> dict[str, Any]:
-        self.require_active(actor)
-        with self.db.connect() as db:
-            row = db.execute(
-                "SELECT * FROM topics WHERE id=? AND active=1", (topic_id,)
-            ).fetchone()
-        if row is None:
-            raise AccessError(404, "Тема не найдена.")
-        return dict(row)
-
     def workspace(self, actor: Actor) -> dict[str, Any]:
         self.require_active(actor)
-        with self.db.connect() as db:
-            topics = [
-                dict(row)
-                for row in db.execute(
-                    "SELECT id,title FROM topics WHERE active=1 ORDER BY title"
-                )
-            ]
         return {
             "user": {
                 "id": actor.id,
@@ -229,7 +212,6 @@ class Accounts:
                 "platform_role": actor.platform_role,
             },
             "csrf_token": actor.csrf_token,
-            "topics": topics,
         }
 
     @staticmethod

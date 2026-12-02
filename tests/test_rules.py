@@ -10,7 +10,11 @@ from app.rules.direct_answers import resolve_direct_answer
 def test_direct_answer_precedes_llm_for_known_purchase_frequency() -> None:
     respondent = Respondent(
         "r1",
-        {"category_behavior": {"yogurt": {"purchase_frequency": "два раза в неделю"}}},
+        {
+            "category_behavior": {
+                "household": {"purchase_frequency": "два раза в неделю"}
+            }
+        },
     )
     answer = resolve_direct_answer(
         respondent, "Как часто покупаете товары этой категории?"
@@ -22,37 +26,47 @@ def test_direct_answer_precedes_llm_for_known_purchase_frequency() -> None:
 def test_usage_question_does_not_reuse_purchase_frequency() -> None:
     respondent = Respondent(
         "r1",
-        {"category_behavior": {"yogurt": {"purchase_frequency": "ежедневно"}}},
+        {"category_behavior": {"household": {"purchase_frequency": "ежедневно"}}},
     )
     assert resolve_direct_answer(respondent, "Как часто пользуетесь товаром?") is None
 
 
 def test_direct_fact_uses_the_category_from_the_question() -> None:
-    respondent = Respondent("r1", {"category_behavior": {
-        "молочные продукты": {"purchase_frequency": "ежедневно"},
-        "товары для дома": {"purchase_frequency": "раз в месяц"},
-    }})
-    answer = resolve_direct_answer(
-        respondent, "Как часто покупаете товары для дома?"
+    respondent = Respondent(
+        "r1",
+        {
+            "category_behavior": {
+                "молочные продукты": {"purchase_frequency": "ежедневно"},
+                "товары для дома": {"purchase_frequency": "раз в месяц"},
+            }
+        },
     )
+    answer = resolve_direct_answer(respondent, "Как часто покупаете товары для дома?")
     assert answer is not None
     assert "раз в месяц" in answer.text
     assert answer.context["category"] == "товары для дома"
-    assert resolve_direct_answer(
-        respondent, "Как часто покупаете товары этой категории?"
-    ) is None
-    assert resolve_direct_answer(
-        respondent, "Как часто покупаете молочные продукты и товары для дома?"
-    ) is None
+    assert (
+        resolve_direct_answer(respondent, "Как часто покупаете товары этой категории?")
+        is None
+    )
+    assert (
+        resolve_direct_answer(
+            respondent, "Как часто покупаете молочные продукты и товары для дома?"
+        )
+        is None
+    )
     context = select_context(respondent.profile, "Как часто покупаете молочку?")
     assert set(context["category_behavior"]) == {"молочные продукты"}
 
 
 def test_partial_categorization_does_not_drop_uncategorized_answers() -> None:
     answers = [
-        Answer("r1", "Цена", "llm", categories=(
-            CategoryAssignment("criteria", "price", "Цена"),
-        )),
+        Answer(
+            "r1",
+            "Цена",
+            "llm",
+            categories=(CategoryAssignment("criteria", "price", "Цена"),),
+        ),
         Answer("r2", "Затрудняюсь ответить", "llm"),
     ]
     chart = build_categorical_chart(answers, "Ответы")
@@ -63,7 +77,7 @@ def test_partial_categorization_does_not_drop_uncategorized_answers() -> None:
 def test_context_excludes_category_blocks_for_general_question() -> None:
     profile = {
         "social_demographics": {"age_group": "25-35"},
-        "category_behavior": {"yogurt": {"main_brand": "Brand"}},
+        "category_behavior": {"household": {"main_brand": "Brand"}},
         "custom": {"signal": "важно личное общение"},
     }
     context = select_context(profile, "Как вы относитесь к удалённой работе?")

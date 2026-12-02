@@ -18,7 +18,7 @@ from app.api.dto.interview import (
     question_dto,
 )
 from app.application.profile_analytics import build_analytics, filter_options
-from app.application.research_access import ResearchAccess, topic_snapshot
+from app.application.research_access import ResearchAccess
 from app.core.errors import AccessError, InterviewNotFoundError
 from app.rules.profile_quality import assess_profile_quality
 
@@ -35,17 +35,9 @@ async def start_interview(
 ) -> InterviewDTO:
     if payload.task_dir is not None:
         raise AccessError(403, "Материалы исследования настраивает администратор.")
-    topic_id = payload.topic_id
-    topics = accounts.workspace(actor)["topics"]
-    if topic_id is None and len(topics) == 1:
-        topic_id = topics[0]["id"]
-    if topic_id is None:
-        raise AccessError(422, "Выберите тему.")
-    topic = accounts.topic(actor, topic_id)
     interview = await services.start_interview.execute(
         payload.respondent_count,
         created_by=actor.id,
-        scope=topic_snapshot(topic),
         seed=payload.seed,
         task_dir=payload.task_dir,
         title=payload.title,
@@ -101,13 +93,11 @@ async def ask_question(
                 interview = await access.load(actor, interview_id)
                 if interview.status != "active":
                     raise AccessError(409, "Интервью завершено.")
-                check = await services.topic_guard.check(interview, question)
                 result = await services.ask_question.execute(
                     interview_id,
                     question,
                     created_by=actor.id,
                     author_name=actor.username,
-                    topic_check=check,
                     before_save=lambda: access.check_owner(actor, interview_id),
                 )
         except TimeoutError as exc:

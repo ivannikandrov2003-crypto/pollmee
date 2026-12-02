@@ -11,7 +11,7 @@ def test_task_overlay_deep_merges_without_mutating_source(tmp_path: Path) -> Non
     (task / "profile_overlay.json").write_text(
         json.dumps(
             {
-                "global": {"category_behavior": {"yogurt": {"brand": "A"}}},
+                "global": {"category_behavior": {"household": {"brand": "A"}}},
                 "records": [{"social_demographics": {"region": "Москва"}}],
             }
         ),
@@ -22,7 +22,7 @@ def test_task_overlay_deep_merges_without_mutating_source(tmp_path: Path) -> Non
     result = apply_task_overlays(source, task_data)
     assert source == [{"social_demographics": {"gender": "женщина"}}]
     assert result[0]["social_demographics"]["region"] == "Москва"
-    assert result[0]["category_behavior"]["yogurt"]["brand"] == "A"
+    assert result[0]["category_behavior"]["household"]["brand"] == "A"
     assert "task rules" in task_data.skill_text
 
 
