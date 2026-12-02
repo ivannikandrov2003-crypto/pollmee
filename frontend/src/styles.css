@@ -288,6 +288,8 @@ textarea:focus { border-color: #6e8a79; }
 .auth-form input, .auth-form textarea { width: 100%; }
 .auth-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .secret-code { display: block; padding: 16px; margin: 16px 0; background: #e9f1e2; color: var(--forest); overflow-wrap: anywhere; user-select: all; font-size: 14px; }
+.recovery-code-row { display: flex; align-items: center; gap: 8px; margin: 16px 0; }
+.recovery-code-row .secret-code { flex: 1; min-width: 0; margin: 0; }
 .check-label { display: flex; align-items: center; gap: 8px; margin: 8px 0; text-transform: none; letter-spacing: normal; font-size: 13px; line-height: 1.5; }
 .check-label input { display: inline-block; width: 18px; height: 18px; margin: 0; padding: 0; flex-shrink: 0; }
 .account-note, .account-username { color: var(--muted); font-size: 12px; line-height: 1.5; }

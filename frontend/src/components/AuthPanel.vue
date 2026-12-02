@@ -10,9 +10,21 @@ const repeat = ref('');
 const recovery = ref('');
 const issuedCode = ref('');
 const savedCode = ref(false);
+const copiedCode = ref(false);
+const copyError = ref('');
 const busy = ref(false);
 const error = ref('');
 function changeMode(value) { mode.value = value; error.value = ''; password.value = ''; repeat.value = ''; }
+async function copyRecoveryCode() {
+  copyError.value = '';
+  copiedCode.value = false;
+  try {
+    await navigator.clipboard.writeText(issuedCode.value);
+    copiedCode.value = true;
+  } catch {
+    copyError.value = 'Не удалось скопировать код. Скопируйте его вручную.';
+  }
+}
 async function submit() {
   error.value = '';
   if (mode.value !== 'login' && password.value !== repeat.value) { error.value = 'Пароли не совпадают.'; return; }
@@ -28,6 +40,8 @@ async function submit() {
         username: username.value, password: password.value,
         ...(mode.value === 'recover' ? { recovery_code: recovery.value } : {}),
       });
+      copiedCode.value = false;
+      copyError.value = '';
       issuedCode.value = result.recovery_code;
       recovery.value = ''; password.value = ''; repeat.value = '';
     }
@@ -40,7 +54,13 @@ async function submit() {
     <template v-if="issuedCode">
       <p class="eyebrow">Сохраните доступ к аккаунту</p><h1>Код восстановления</h1>
       <p>Сохраните этот код в надёжном месте. Мы показываем его один раз. Он понадобится, если вы забудете пароль. После восстановления прежний код больше не действует.</p>
-      <code class="secret-code">{{ issuedCode }}</code>
+      <div class="recovery-code-row">
+        <code class="secret-code">{{ issuedCode }}</code>
+        <button class="ghost" type="button" @click="copyRecoveryCode">
+          <span aria-live="polite">{{ copiedCode ? 'Скопировано' : 'Копировать' }}</span>
+        </button>
+      </div>
+      <p v-if="copyError" class="error" role="alert">{{ copyError }}</p>
       <label class="check-label"><input v-model="savedCode" type="checkbox" /> Я сохранил код восстановления</label>
       <button class="primary" :disabled="!savedCode" @click="issuedCode = ''; savedCode = false; changeMode('login')">Перейти ко входу</button>
     </template>
