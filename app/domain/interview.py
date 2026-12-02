@@ -22,6 +22,8 @@ class QuestionRun:
     categorization_plan: CategorizationPlan | None = None
     created_at: datetime = field(default_factory=utc_now)
     provenance: dict[str, Any] = field(default_factory=dict)
+    created_by: str | None = None
+    author_name: str = ""
 
 
 @dataclass(slots=True)
@@ -39,6 +41,10 @@ class Interview:
     seed: int | None = None
     task_snapshot: TaskData | None = None
     provenance: dict[str, Any] = field(default_factory=dict)
+    company_id: str | None = None
+    topic_id: str | None = None
+    created_by: str | None = None
+    topic_snapshot: dict[str, Any] = field(default_factory=dict)
 
     def add_question(self, question_run: QuestionRun) -> None:
         if self.status != "active":

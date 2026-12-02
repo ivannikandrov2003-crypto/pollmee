@@ -35,6 +35,8 @@ def resolve_direct_answer(
     question: str,
 ) -> DirectAnswer | None:
     q = _normalized(question)
+    if any(marker in q for marker in ("почему", "объясни", "по какой причине")):
+        return None
     profile = respondent.profile
     demographics = _dict(profile.get("social_demographics"))
     socioeconomic = _dict(profile.get("socioeconomics"))

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.profile_analytics import AnalyticsResult
 from app.domain.analysis import AnalysisResult
@@ -9,9 +9,12 @@ from app.domain.answer import Answer
 from app.domain.categorization import CategorizationPlan
 from app.domain.interview import Interview, QuestionRun
 from app.domain.respondent import Respondent
+from app.rules.causal_validation import validate_profile
 
 
 class StartInterviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic_id: str | None = None
     respondent_count: int = Field(default=8, ge=1, le=1000)
     seed: int | None = Field(default=None, ge=-(2**53 - 1), le=2**53 - 1)
     task_dir: str | None = Field(default=None, max_length=1000)
@@ -39,6 +42,7 @@ class RespondentDTO(BaseModel):
     profession: str
     buyer_type: str
     profile: dict[str, Any]
+    quality_warnings: list[str] = Field(default_factory=list)
 
 
 class AnswerDTO(BaseModel):
@@ -153,6 +157,8 @@ class QuestionRunDTO(BaseModel):
     categorization_plan: CategorizationPlanDTO | None
     created_at: datetime
     provenance: dict[str, Any]
+    created_by: str | None
+    author_name: str
 
 
 class InterviewDTO(BaseModel):
@@ -168,6 +174,10 @@ class InterviewDTO(BaseModel):
     audience: str
     seed: int | None
     provenance: dict[str, Any]
+    company_id: str | None
+    topic_id: str | None
+    topic_title: str
+    created_by: str | None
 
 
 def respondent_dto(item: Respondent, index: int) -> RespondentDTO:
@@ -180,6 +190,11 @@ def respondent_dto(item: Respondent, index: int) -> RespondentDTO:
         profession=item.value("socioeconomics", "profession"),
         buyer_type=item.value("consumer_style", "buyer_type"),
         profile=item.profile,
+        quality_warnings=(
+            [warning.message for warning in validate_profile(item.profile)]
+            if item.biography_id is None
+            else []
+        ),
     )
 
 
@@ -308,6 +323,8 @@ def question_dto(item: QuestionRun) -> QuestionRunDTO:
         categorization_plan=categorization_plan_dto(item.categorization_plan),
         created_at=item.created_at,
         provenance=item.provenance,
+        created_by=item.created_by,
+        author_name=item.author_name,
     )
 
 
@@ -328,4 +345,8 @@ def interview_dto(item: Interview) -> InterviewDTO:
         audience=item.audience,
         seed=item.seed,
         provenance=item.provenance,
+        company_id=item.company_id,
+        topic_id=item.topic_id,
+        topic_title=str(item.topic_snapshot.get("title", "")),
+        created_by=item.created_by,
     )

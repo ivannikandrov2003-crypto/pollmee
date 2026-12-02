@@ -4,6 +4,7 @@ from random import Random
 from typing import Any
 
 from app.rules.geography import choose_city
+from app.rules.profile_constraints import WORK_FORMATS, WORK_SCHEDULES
 
 
 def generate_profiles(count: int, *, seed: int | None = None) -> list[dict[str, Any]]:
@@ -17,6 +18,7 @@ def _generate_profile(index: int, random: Random) -> dict[str, Any]:
     age = _choose_age(random)
     city = choose_city(random)
     life_stage, marital_status, children_count = _household_stage(age, random)
+    household = _household(children_count, marital_status, random)
     work = _work_context(age, random)
     income = _income(work["employment"], city.regional_cluster, random)
     buyer_type = _buyer_type(income, random)
@@ -39,12 +41,7 @@ def _generate_profile(index: int, random: Random) -> dict[str, Any]:
             "marital_status": marital_status,
             "children_count": children_count,
         },
-        "household": {
-            "household_size": _household_size(children_count, marital_status, random),
-            "main_shopper": random.choice(
-                ("сам респондент", "совместно", "другой член семьи")
-            ),
-        },
+        "household": household,
         "socioeconomics": {
             **work,
             "education": _education(age, work["employment"], random),
@@ -64,7 +61,7 @@ def _generate_profile(index: int, random: Random) -> dict[str, Any]:
             "digital_literacy": literacy,
         },
         "media_profile": {
-            "marketplace_usage": _marketplace_usage(literacy, age, random),
+            "marketplace_usage": channels["маркетплейсы"],
             "telegram_usage": _social_usage(age, random),
             "review_reading": random.choice(
                 ("всегда перед покупкой", "иногда", "редко")
@@ -89,8 +86,10 @@ def _generate_profile(index: int, random: Random) -> dict[str, Any]:
             "shopping_context": _shopping_context(channels, random),
             "retail_matrix": {
                 "primary_offline_store": random.choice(city.offline_networks),
-                "primary_online_store": random.choice(
-                    ("Ozon", "Wildberries", "Яндекс Маркет")
+                "primary_online_store": (
+                    random.choice(("Ozon", "Wildberries", "Яндекс Маркет"))
+                    if channels["маркетплейсы"] != "не использует"
+                    else "не использует"
                 ),
             },
         },
@@ -123,35 +122,34 @@ def _age_group(age: int) -> str:
 
 
 def _household_stage(age: int, random: Random) -> tuple[str, str, str]:
+    status = random.choice(("в браке", "в отношениях", "не в отношениях"))
     if age <= 24:
-        return (
-            "начало самостоятельной жизни",
-            random.choice(("не в отношениях", "в отношениях")),
-            "нет детей",
-        )
-    if age <= 34:
+        children = "нет детей"
+    elif age <= 34:
         children = random.choices(
             ("нет детей", "1 ребёнок", "2 детей"), (52, 36, 12), k=1
         )[0]
-        stage = (
-            "молодая семья" if children != "нет детей" else "самостоятельный взрослый"
-        )
-        return (
-            stage,
-            random.choice(("в браке", "в отношениях", "не в отношениях")),
-            children,
-        )
-    if age <= 59:
+    elif age <= 59:
         children = random.choices(
             ("нет детей", "1 ребёнок", "2 детей", "3 и более"), (20, 35, 35, 10), k=1
         )[0]
-        stage = "семья с детьми" if children != "нет детей" else "взрослый без детей"
-        return stage, random.choice(("в браке", "не в отношениях")), children
-    return (
-        "старший возраст",
-        random.choice(("в браке", "не в отношениях")),
-        random.choice(("взрослые дети", "нет детей")),
-    )
+    else:
+        children = random.choice(("взрослые дети", "нет детей"))
+    if children == "взрослые дети":
+        stage = "родитель взрослых детей"
+    elif children != "нет детей":
+        stage = (
+            "родитель без партнёра с детьми"
+            if status == "не в отношениях"
+            else "пара с детьми"
+        )
+    elif age >= 60:
+        stage = "старший возраст без детей"
+    elif status != "не в отношениях":
+        stage = "пара без детей"
+    else:
+        stage = "самостоятельный взрослый без детей"
+    return stage, status, children
 
 
 def _work_context(age: int, random: Random) -> dict[str, str]:
@@ -186,9 +184,8 @@ def _work_context(age: int, random: Random) -> dict[str, str]:
             if work_format == "удалённо"
             else random.choice(("до 30 минут", "30–60 минут")),
         }
-    work_format = random.choices(
-        ("офис", "гибрид", "удалённо", "разъездная работа"), (45, 25, 22, 8), k=1
-    )[0]
+    profession = random.choice(tuple(WORK_FORMATS))
+    work_format = random.choice(WORK_FORMATS[profession])
     commute = (
         "в пути большую часть рабочего дня"
         if work_format == "разъездная работа"
@@ -198,22 +195,9 @@ def _work_context(age: int, random: Random) -> dict[str, str]:
     )
     return {
         "employment": employment,
-        "profession": random.choice(
-            (
-                "специалист",
-                "руководитель",
-                "работник торговли",
-                "рабочий",
-                "учитель",
-                "медицинский работник",
-                "инженер",
-                "водитель",
-            )
-        ),
+        "profession": profession,
         "work_format": work_format,
-        "work_schedule": random.choices(
-            ("5/2", "2/2", "сменный график", "гибкий график"), (56, 20, 14, 10), k=1
-        )[0],
+        "work_schedule": random.choice(WORK_SCHEDULES[profession]),
         "commute_time": commute,
     }
 
@@ -299,15 +283,15 @@ def _channel_usage(
 
 
 def _purchase_format(channels: dict[str, str], random: Random) -> str:
-    if channels["быстрая доставка"] != "не использует" and random.random() < 0.25:
-        return "смешанный: офлайн и доставка"
-    return random.choice(
-        (
-            "магазин у дома",
-            "гипермаркет и крупные закупки",
-            "смешанный: офлайн и онлайн",
-        )
-    )
+    options = ["магазин у дома", "гипермаркет и крупные закупки"]
+    if channels["маркетплейсы"] != "не использует":
+        options.append("смешанный: офлайн и онлайн")
+    if any(
+        channels[channel] != "не использует"
+        for channel in ("быстрая доставка", "доставка из магазинов")
+    ):
+        options.append("смешанный: офлайн и доставка")
+    return random.choice(options)
 
 
 def _event_responses(price: str, buyer_type: str) -> dict[str, str]:
@@ -343,6 +327,8 @@ def _shopping_context(channels: dict[str, str], random: Random) -> dict[str, str
         "online_role": (
             "использует для регулярных покупок"
             if channels["маркетплейсы"] in {"еженедельно", "несколько раз в месяц"}
+            else "не использует"
+            if channels["маркетплейсы"] == "не использует"
             else "использует эпизодически"
         ),
     }
@@ -357,7 +343,7 @@ def _category_behavior(
         else "выбирает по цене и составу"
     )
     return {
-        "молочные продукты": {
+        "йогурты": {
             "purchase_frequency": random.choice(
                 ("ежедневно", "несколько раз в неделю", "раз в неделю")
             ),
@@ -394,20 +380,32 @@ def _category_behavior(
     }
 
 
-def _household_size(children: str, status: str, random: Random) -> str:
-    if children == "нет детей":
-        return (
-            "1 человек"
-            if status == "не в отношениях"
-            else random.choice(("2 человека", "3 человека"))
-        )
-    if children == "1 ребёнок":
-        return random.choice(("3 человека", "4 человека"))
-    if children == "2 детей":
-        return "4 человека"
-    if children == "3 и более":
-        return random.choice(("5 человек", "6 и более"))
-    return random.choice(("1 человек", "2 человека"))
+def _household(children: str, status: str, random: Random) -> dict[str, Any]:
+    partner = status != "не в отношениях"
+    adults = (2 if partner else 1) + random.choice((0, 0, 0, 1))
+    living_children = {
+        "нет детей": 0,
+        "1 ребёнок": 1,
+        "2 детей": 2,
+        "3 и более": 3,
+        # Adult children may live separately or with the respondent.
+        "взрослые дети": 0,
+    }[children]
+    if children == "взрослые дети":
+        adults += random.choice((0, 1))
+    size = adults + living_children
+    suffix = "человека" if 2 <= size <= 4 else "человек"
+    return {
+        "household_size": f"{size} {suffix}",
+        "adults_count": adults,
+        "children_living_together": living_children,
+        "partner_living_together": partner,
+        "main_shopper": (
+            "сам респондент"
+            if adults == 1
+            else random.choice(("сам респондент", "совместно", "другой член семьи"))
+        ),
+    }
 
 
 def _education(age: int, employment: str, random: Random) -> str:
@@ -450,14 +448,6 @@ def _brand_loyalty(buyer_type: str) -> str:
     if buyer_type in {"новатор", "охотник за скидками"}:
         return "низкая"
     return "средняя"
-
-
-def _marketplace_usage(literacy: str, age: int, random: Random) -> str:
-    if literacy == "низкая":
-        return random.choice(("не использует", "реже раза в месяц"))
-    if age >= 60:
-        return random.choice(("реже раза в месяц", "раз в месяц", "еженедельно"))
-    return random.choice(("раз в месяц", "несколько раз в месяц", "еженедельно"))
 
 
 def _social_usage(age: int, random: Random) -> str:

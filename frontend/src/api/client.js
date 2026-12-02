@@ -1,34 +1,33 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
+// Browser requests stay on the same origin. Vite/reverse proxy forwards /api.
+let csrfToken = "";
+export const setCsrfToken = (token) => { csrfToken = token || ""; };
 
-async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...options.headers },
+export async function request(path, options = {}) {
+  const response = await fetch(`/api/v1${path}`, {
     ...options,
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}), ...options.headers },
   });
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.detail || `Ошибка API: ${response.status}`);
+  if (!response.ok) {
+    const detail = Array.isArray(payload.detail) ? payload.detail.map((item) => item.msg).join("; ") : payload.detail;
+    const error = new Error(typeof detail === "string" ? detail : `Ошибка API: ${response.status}`);
+    error.status = response.status;
+    if (response.status === 401) window.dispatchEvent(new Event("pollmee:unauthorized"));
+    throw error;
+  }
   return payload;
 }
+export const send = (path, method, body) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 export const apiClient = {
-  listInterviews: () => request("/api/v1/interviews"),
-  startInterview: (payload) =>
-    request("/api/v1/interviews", { method: "POST", body: JSON.stringify(payload) }),
-  getInterview: (id) => request(`/api/v1/interviews/${id}`),
-  askQuestion: (id, question) =>
-    request(`/api/v1/interviews/${id}/questions`, {
-      method: "POST",
-      body: JSON.stringify({ question }),
-    }),
-  getProfileQuality: (id) => request(`/api/v1/interviews/${id}/profile-quality`),
-  getAnalytics: (id, questionId, payload) =>
-    request(`/api/v1/interviews/${id}/questions/${questionId}/analytics`, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  closeInterview: (id) =>
-    request(`/api/v1/interviews/${id}/close`, { method: "POST" }),
-  deleteInterview: (id) =>
-    request(`/api/v1/interviews/${id}`, { method: "DELETE" }),
+  listInterviews: () => request("/interviews"),
+  startInterview: (payload) => send('/interviews', 'POST', payload),
+  getInterview: (id) => request(`/interviews/${id}`),
+  askQuestion: (id, question) => send(`/interviews/${id}/questions`, 'POST', { question }),
+  getProfileQuality: (id) => request(`/interviews/${id}/profile-quality`),
+  getAnalytics: (id, questionId, payload) => send(`/interviews/${id}/questions/${questionId}/analytics`, 'POST', payload),
+  closeInterview: (id) => send(`/interviews/${id}/close`, 'POST'),
+  deleteInterview: (id) => send(`/interviews/${id}`, 'DELETE'),
 };

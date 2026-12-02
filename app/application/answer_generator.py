@@ -36,6 +36,7 @@ class AnswerGenerator:
         question: str,
         *,
         skill_text: str = "",
+        history: list[dict[str, str]] | None = None,
     ) -> Answer:
         started = perf_counter()
         direct = resolve_direct_answer(respondent, question)
@@ -59,7 +60,9 @@ class AnswerGenerator:
                 context=context,
             )
         response = await self.model.generate(
-            build_respondent_messages(context, question, skill_text=skill_text)
+            build_respondent_messages(
+                context, question, skill_text=skill_text, history=history
+            )
         )
         text = clean_answer(response.content)
         source = "llm" if text else "rules_fallback"

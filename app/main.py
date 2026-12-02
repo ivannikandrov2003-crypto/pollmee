@@ -1,15 +1,20 @@
+from collections.abc import Awaitable, Callable
+
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.auth import router as accounts_router
 from app.api.routes.interviews import router as interviews_router
 from app.core.config import get_settings
 from app.core.errors import (
+    AccessError,
     ApplicationError,
     ExternalServiceError,
     ExternalServiceTimeoutError,
     ExternalServiceUnavailableError,
+    InsufficientBiographiesError,
     InterviewNotFoundError,
     InvalidInterviewStateError,
 )
@@ -27,6 +32,16 @@ def create_app() -> FastAPI:
     )
     application.include_router(interviews_router)
     application.include_router(interviews_router, prefix=settings.api_prefix)
+    application.include_router(accounts_router, prefix=settings.api_prefix)
+
+    @application.middleware("http")
+    async def private_responses(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response: Response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @application.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
@@ -38,10 +53,14 @@ def create_app() -> FastAPI:
     ) -> JSONResponse:
         del request
         status_code = 400
-        if isinstance(exc, InterviewNotFoundError):
+        if isinstance(exc, AccessError):
+            status_code = exc.status
+        elif isinstance(exc, InterviewNotFoundError):
             status_code = 404
         elif isinstance(exc, InvalidInterviewStateError):
             status_code = 409
+        elif isinstance(exc, InsufficientBiographiesError):
+            status_code = 422
         elif isinstance(exc, ExternalServiceTimeoutError):
             status_code = 504
         elif isinstance(exc, ExternalServiceUnavailableError):

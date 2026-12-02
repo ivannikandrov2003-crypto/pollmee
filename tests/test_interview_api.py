@@ -1,22 +1,17 @@
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_services
-from app.integrations.storage.sqlite import SQLiteInterviewStorage
+from app.api.dto import interview as interview_dto_module
 from app.main import app
+from app.rules import profile_quality
 
 client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def isolated_storage(tmp_path: Path) -> None:
-    services = get_services()
-    storage = SQLiteInterviewStorage(tmp_path / "pollmee.sqlite3")
-    services.storage = storage
-    services.start_interview.storage = storage
-    services.ask_question.storage = storage
+def isolated_storage(api_context):
+    global client
+    client = api_context.owner_client
 
 
 def test_interview_lifecycle() -> None:
@@ -80,17 +75,26 @@ def test_health() -> None:
 
 
 def test_research_brief_seed_and_pool_survive_questions_and_reopening() -> None:
-    created = client.post("/api/v1/interviews", json={
-        "respondent_count": 3, "title": "Проверка", "objective": "Цель",
-        "audience": "Описание",
-    })
+    created = client.post(
+        "/api/v1/interviews",
+        json={
+            "respondent_count": 3,
+            "title": "Проверка",
+            "objective": "Цель",
+            "audience": "Описание",
+        },
+    )
     assert created.status_code == 201
     interview = created.json()
     assert isinstance(interview["seed"], int)
     assert interview["title"] == "Проверка"
-    repeated = client.post("/api/v1/interviews", json={
-        "respondent_count": 3, "seed": interview["seed"],
-    }).json()
+    repeated = client.post(
+        "/api/v1/interviews",
+        json={
+            "respondent_count": 3,
+            "seed": interview["seed"],
+        },
+    ).json()
     assert repeated["respondents"] == interview["respondents"]
     for question in ("Сколько вам лет?", "Где живете?"):
         result = client.post(
@@ -130,3 +134,25 @@ def test_quality_and_question_analytics_are_available() -> None:
     assert payload["selected_respondents"] <= payload["total_respondents"]
     assert "work_format" in payload["filter_options"]
     assert payload["cross_table"]["field"] == "age_group"
+
+
+def test_reopening_verified_profiles_skips_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created = client.post("/api/v1/interviews", json={"respondent_count": 3})
+    assert created.status_code == 201
+    interview = created.json()
+
+    def unexpected_validation(profile: object) -> None:
+        pytest.fail(f"Stored profile was revalidated: {profile!r}")
+
+    monkeypatch.setattr(interview_dto_module, "validate_profile", unexpected_validation)
+    monkeypatch.setattr(profile_quality, "validate_profile", unexpected_validation)
+    url = f"/api/v1/interviews/{interview['id']}"
+    reopened = client.get(url)
+    assert reopened.status_code == 200
+    assert reopened.json()["respondents"] == interview["respondents"]
+    quality = client.get(f"{url}/profile-quality")
+    assert quality.status_code == 200
+    assert quality.json()["status"] == "pass"
+    assert sum(quality.json()["distributions"]["age_group"].values()) == 3

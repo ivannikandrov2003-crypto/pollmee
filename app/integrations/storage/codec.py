@@ -20,10 +20,18 @@ def interview_to_dict(interview: Interview) -> dict[str, Any]:
         "schema_version": 1,
         "id": interview.id,
         "respondents": [
-            {"id": respondent.id, "profile": respondent.profile}
+            {
+                "id": respondent.id,
+                "profile": respondent.profile,
+                "biography_id": respondent.biography_id,
+            }
             for respondent in interview.respondents
         ],
         "task_dir": interview.task_dir,
+        "company_id": interview.company_id,
+        "topic_id": interview.topic_id,
+        "created_by": interview.created_by,
+        "topic_snapshot": interview.topic_snapshot,
         "title": interview.title,
         "objective": interview.objective,
         "audience": interview.audience,
@@ -33,6 +41,8 @@ def interview_to_dict(interview: Interview) -> dict[str, Any]:
         "questions": [
             {
                 "id": question.id,
+                "created_by": question.created_by,
+                "author_name": question.author_name,
                 "question": question.question,
                 "answers": [
                     {
@@ -94,10 +104,18 @@ def interview_from_dict(payload: dict[str, Any]) -> Interview:
     return Interview(
         id=str(payload["id"]),
         respondents=[
-            Respondent(id=str(item["id"]), profile=dict(item["profile"]))
+            Respondent(
+                id=str(item["id"]),
+                profile=dict(item["profile"]),
+                biography_id=_optional_str(item.get("biography_id")),
+            )
             for item in cast(list[dict[str, Any]], payload["respondents"])
         ],
         task_dir=_optional_str(payload.get("task_dir")),
+        company_id=_optional_str(payload.get("company_id")),
+        topic_id=_optional_str(payload.get("topic_id")),
+        created_by=_optional_str(payload.get("created_by")),
+        topic_snapshot=dict(payload.get("topic_snapshot", {})),
         title=str(payload.get("title", "Новое исследование")),
         objective=str(payload.get("objective", "")),
         audience=str(payload.get("audience", "")),
@@ -120,6 +138,8 @@ def _question_from_dict(payload: dict[str, Any]) -> QuestionRun:
     return QuestionRun(
         id=str(payload["id"]),
         question=str(payload["question"]),
+        created_by=_optional_str(payload.get("created_by")),
+        author_name=str(payload.get("author_name", "")),
         answers=[
             _answer_from_dict(item)
             for item in cast(list[dict[str, Any]], payload["answers"])
@@ -239,6 +259,7 @@ def _task_to_dict(task: TaskData | None) -> dict[str, Any] | None:
         "categorization_framework": task.categorization_framework,
         "profile_overlay": task.profile_overlay,
         "record_overlays": list(task.record_overlays),
+        "biography_overlays": task.biography_overlays,
     }
 
 
@@ -256,4 +277,5 @@ def _task_from_dict(payload: dict[str, Any] | None) -> TaskData | None:
         categorization_framework=str(payload.get("categorization_framework", "")),
         profile_overlay=dict(payload.get("profile_overlay", {})),
         record_overlays=tuple(payload.get("record_overlays", [])),
+        biography_overlays=dict(payload.get("biography_overlays", {})),
     )

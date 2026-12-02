@@ -7,7 +7,7 @@ defineProps({
 defineEmits(["open", "new"]);
 
 function title(interview) {
-  return interview.title || interview.questions.at(-1)?.question || "Новый чат";
+  return interview.questions.at(-1)?.question || "Новый чат";
 }
 
 function formatDate(value) {

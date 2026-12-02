@@ -1,14 +1,19 @@
 <script setup>
+import SideDrawer from "./SideDrawer.vue";
+
 defineProps({ run: { type: Object, default: null } });
 defineEmits(["close"]);
 </script>
 
 <template>
-  <div v-if="run" class="drawer-backdrop" @click.self="$emit('close')">
-    <aside class="drawer">
-      <button class="close" type="button" aria-label="Закрыть" @click="$emit('close')">×</button>
-      <p class="eyebrow">Ответы респондентов · {{ run.answers.length }}</p>
-      <h2>{{ run.question }}</h2>
+  <SideDrawer
+    :open="Boolean(run)"
+    :title="run?.question || 'Ответы респондентов'"
+    title-id="respondent-answers-title"
+    :eyebrow="`Ответы респондентов · ${run?.answers.length || 0}`"
+    @close="$emit('close')"
+  >
+    <template v-if="run">
       <div class="drawer-answers">
         <article v-for="answer in run.answers" :key="answer.respondent_id" class="drawer-answer">
           <p class="answer-respondent">
@@ -33,6 +38,6 @@ defineEmits(["close"]);
           </small>
         </article>
       </div>
-    </aside>
-  </div>
+    </template>
+  </SideDrawer>
 </template>

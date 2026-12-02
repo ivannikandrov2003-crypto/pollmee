@@ -1,7 +1,10 @@
 """Detect contradictions that make a synthetic profile unreliable."""
 
+import re
 from dataclasses import dataclass
 from typing import Any
+
+from app.rules.profile_constraints import WORK_FORMATS, WORK_SCHEDULES
 
 
 @dataclass(slots=True, frozen=True)
@@ -22,7 +25,7 @@ def validate_profile(profile: dict[str, Any]) -> list[ConflictWarning]:
     work_format = socioeconomic.get("work_format")
     schedule = socioeconomic.get("work_schedule")
     commute = socioeconomic.get("commute_time")
-    if not isinstance(age, int) or not 18 <= age <= 100:
+    if isinstance(age, bool) or not isinstance(age, int) or not 18 <= age <= 100:
         warnings.append(
             ConflictWarning(
                 "invalid-age", "Возраст должен быть от 18 до 100 лет.", "high"
@@ -92,6 +95,8 @@ def validate_profile(profile: dict[str, Any]) -> list[ConflictWarning]:
                 "high",
             )
         )
+    _validate_household(profile, warnings)
+    _validate_profession(socioeconomic, warnings)
     _validate_retail(retail, warnings)
     _validate_digital(profile, warnings)
     return warnings
@@ -153,22 +158,239 @@ def _validate_retail(retail: dict[str, Any], warnings: list[ConflictWarning]) ->
                 "high",
             )
         )
+    delivery_used = any(
+        usage.get(channel) not in (None, "", "не использует")
+        for channel in ("быстрая доставка", "доставка из магазинов")
+    )
+    if isinstance(retail.get("fmcg_online_penetration"), bool) and (
+        retail["fmcg_online_penetration"] != delivery_used
+    ):
+        warnings.append(
+            ConflictWarning(
+                "delivery-penetration-mismatch",
+                "Признак онлайн-покупок продуктов не совпадает с "
+                "использованием доставки.",
+                "high",
+            )
+        )
+    purchase_format = str(retail.get("main_purchase_format", ""))
+    if "доставка" in purchase_format and not delivery_used:
+        warnings.append(
+            ConflictWarning(
+                "purchase-format-delivery",
+                "Доставка указана в формате покупок, но не используется "
+                "ни один её канал.",
+                "high",
+            )
+        )
+    online_used = delivery_used or usage.get("маркетплейсы") not in (
+        None,
+        "",
+        "не использует",
+    )
+    if "онлайн" in purchase_format and not online_used:
+        warnings.append(
+            ConflictWarning(
+                "purchase-format-online",
+                "Онлайн-формат покупок указан при отсутствии "
+                "используемых онлайн-каналов.",
+                "high",
+            )
+        )
 
 
 def _validate_digital(profile: dict[str, Any], warnings: list[ConflictWarning]) -> None:
-    literacy = str(
-        _section(profile, "psychographics").get("digital_literacy", "")
-    ).lower()
-    marketplace = str(
-        _section(profile, "media_profile").get("marketplace_usage", "")
-    ).lower()
-    frequent = {"ежедневно", "несколько раз в неделю", "еженедельно"}
-    if literacy == "низкая" and marketplace in frequent:
+    retail = _section(profile, "retail_profile")
+    channels = _section(retail, "channel_usage")
+    usage = channels.get("маркетплейсы")
+    media_usage = _section(profile, "media_profile").get("marketplace_usage")
+    online_frequency = retail.get("online_purchase_frequency")
+    known = [value for value in (usage, media_usage, online_frequency) if value]
+    if len(set(str(value) for value in known)) > 1:
         warnings.append(
             ConflictWarning(
-                "digital-marketplace",
-                "Низкая цифровая грамотность конфликтует с частым "
-                "использованием маркетплейсов.",
-                "medium",
+                "marketplace-frequency-mismatch",
+                "Частота покупок на маркетплейсах различается в разделах профиля.",
+                "high",
+            )
+        )
+    if usage == "не использует":
+        role = _section(retail, "shopping_context").get("online_role")
+        if role and role != "не использует":
+            warnings.append(
+                ConflictWarning(
+                    "unused-online-role",
+                    "Маркетплейсы не используются, но им назначена роль в покупках.",
+                    "high",
+                )
+            )
+        primary = _section(retail, "retail_matrix").get("primary_online_store")
+        if primary and primary != "не использует":
+            warnings.append(
+                ConflictWarning(
+                    "unused-primary-marketplace",
+                    "Указан основной маркетплейс при отсутствии покупок на них.",
+                )
+            )
+
+
+def _number(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    match = re.match(r"^(\d+)\b", str(value))
+    return int(match.group(1)) if match else None
+
+
+def _validate_household(
+    profile: dict[str, Any], warnings: list[ConflictWarning]
+) -> None:
+    person = _section(profile, "social_demographics")
+    household = _section(profile, "household")
+    stage = str(person.get("life_stage", ""))
+    status = person.get("marital_status")
+    shopper = household.get("main_shopper")
+    if any(
+        value is not None and not isinstance(value, str) for value in (status, shopper)
+    ):
+        warnings.append(
+            ConflictWarning(
+                "invalid-household-field",
+                "Семейное положение и роль в покупках должны быть текстом.",
+                "high",
+            )
+        )
+    children = person.get("children_count")
+    size = _number(household.get("household_size"))
+    adults = _number(household.get("adults_count"))
+    living_children = _number(household.get("children_living_together"))
+    partner = household.get("partner_living_together")
+    if status == "не в отношениях" and stage in {"семья с детьми", "молодая семья"}:
+        warnings.append(
+            ConflictWarning(
+                "ambiguous-family-stage",
+                "Дети могут быть у человека без партнёра. Этап жизни стоит "
+                "уточнить: «родитель без партнёра с детьми».",
+                "low",
+            )
+        )
+    if (stage.startswith("пара") and status == "не в отношениях") or (
+        stage == "родитель без партнёра с детьми"
+        and status in ("в браке", "в отношениях")
+    ):
+        warnings.append(
+            ConflictWarning(
+                "family-stage-partner-mismatch",
+                "Этап жизни не совпадает с наличием партнёра.",
+                "high",
+            )
+        )
+    parent_stages = {
+        "пара с детьми",
+        "родитель без партнёра с детьми",
+        "родитель взрослых детей",
+        "семья с детьми",
+        "молодая семья",
+    }
+    if (
+        (children == "нет детей" and stage in parent_stages)
+        or ("без детей" in stage and children and children != "нет детей")
+        or (stage == "родитель взрослых детей" and children != "взрослые дети")
+    ):
+        warnings.append(
+            ConflictWarning(
+                "family-stage-children-mismatch",
+                "Этап жизни не совпадает с информацией о детях.",
+                "high",
+            )
+        )
+    if size is not None and size < 1:
+        warnings.append(
+            ConflictWarning(
+                "invalid-household-size",
+                "В домохозяйстве должен быть респондент.",
+                "high",
+            )
+        )
+    if adults is not None and living_children is not None:
+        lower_bound = "и более" in str(household.get("household_size", ""))
+        if (
+            adults < 1
+            or living_children < 0
+            or (
+                size is not None
+                and (
+                    adults + living_children < size
+                    if lower_bound
+                    else adults + living_children != size
+                )
+            )
+        ):
+            warnings.append(
+                ConflictWarning(
+                    "household-composition-mismatch",
+                    "Число взрослых и проживающих детей не совпадает с размером семьи.",
+                    "high",
+                )
+            )
+    if partner is True and (adults is not None and adults < 2):
+        warnings.append(
+            ConflictWarning(
+                "partner-household-mismatch",
+                "Совместное проживание с партнёром требует как минимум двух взрослых.",
+                "high",
+            )
+        )
+    if partner is True and status == "не в отношениях":
+        warnings.append(
+            ConflictWarning(
+                "partner-status-mismatch",
+                "Указано проживание с партнёром при статусе «не в отношениях».",
+                "high",
+            )
+        )
+    if size == 1 and shopper in (
+        "совместно",
+        "другой член семьи",
+    ):
+        warnings.append(
+            ConflictWarning(
+                "single-household-shopper",
+                "У живущего одного респондента покупки назначены другому члену семьи.",
+                "high",
+            )
+        )
+
+
+def _validate_profession(work: dict[str, Any], warnings: list[ConflictWarning]) -> None:
+    profession = work.get("profession")
+    work_format = work.get("work_format")
+    options = WORK_FORMATS.get(str(profession))
+    # Legacy "office" is also used to mean physical presence at work.
+    compatible = work_format == "офис" and options and "на месте работы" in options
+    if options and work_format and work_format not in options and not compatible:
+        warnings.append(
+            ConflictWarning(
+                "profession-work-format",
+                "Формат работы не соответствует типовой модели профессии; "
+                "нужно уточнить обязанности или формат.",
+            )
+        )
+    schedules = WORK_SCHEDULES.get(str(profession))
+    schedule = work.get("work_schedule")
+    if schedules and schedule and schedule not in schedules:
+        warnings.append(
+            ConflictWarning(
+                "profession-work-schedule",
+                "График выходит за рамки типовой модели профессии; "
+                "требуется уточнение.",
+            )
+        )
+    if work.get("employment") == "пенсия" and profession == "студент":
+        warnings.append(
+            ConflictWarning(
+                "employment-profession-mismatch",
+                "Профессия и основной статус занятости требуют уточнения.",
             )
         )

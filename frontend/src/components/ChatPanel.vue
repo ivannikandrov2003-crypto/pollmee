@@ -1,7 +1,9 @@
 <script setup>
 import { nextTick, ref } from "vue";
+import ChartView from "./ChartView.vue";
 
 const props = defineProps({
+  interviewId: { type: String, required: true },
   runs: { type: Array, default: () => [] },
   pendingQuestion: { type: String, default: "" },
   loading: Boolean,
@@ -48,6 +50,7 @@ function categoryCounts(run) {
         <p>Каждый участник ответит отдельно, затем система соберёт общую картину.</p>
       </div>
       <article v-for="run in runs" :key="run.id" class="run">
+        <p v-if="run.author_name" class="question-author">{{ run.author_name }}</p>
         <p class="question">{{ run.question }}</p>
         <div class="summary-answer">
           <p>{{ run.analysis.summary }}</p>
@@ -61,6 +64,7 @@ function categoryCounts(run) {
             <span>{{ run.answers.length }}</span>
           </button>
         </div>
+        <ChartView :interview-id="interviewId" :run="run" />
       </article>
       <article v-if="pendingQuestion" class="run pending-run" aria-live="polite">
         <p class="question">{{ pendingQuestion }}</p>

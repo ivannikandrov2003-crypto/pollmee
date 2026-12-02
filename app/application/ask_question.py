@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -33,11 +34,21 @@ class AskQuestion:
         self.categorizer = categorizer
         self.analyzer = analyzer
         self.concurrency = concurrency
+        self.semaphore = asyncio.Semaphore(concurrency)
         self.skill_path = skill_path
         self.model_config = copy.deepcopy(model_config or {})
         self.versions = code_versions()
 
-    async def execute(self, interview_id: str, question: str) -> QuestionRun:
+    async def execute(
+        self,
+        interview_id: str,
+        question: str,
+        *,
+        created_by: str | None = None,
+        author_name: str = "",
+        before_save: Callable[[], object] | None = None,
+        topic_check: dict[str, Any] | None = None,
+    ) -> QuestionRun:
         interview = await self.storage.get(interview_id)
         if interview is None:
             raise InterviewNotFoundError(f"Interview {interview_id} was not found")
@@ -46,12 +57,33 @@ class AskQuestion:
         task = interview.task_snapshot or load_task_data(
             interview.task_dir, base_skill=self.skill_path
         )
-        semaphore = asyncio.Semaphore(self.concurrency)
+        semaphore = self.semaphore
 
         async def generate(index: int) -> tuple[int, Answer]:
             async with semaphore:
+                respondent = interview.respondents[index]
+                history: list[dict[str, str]] = []
+                for previous in interview.questions[-5:]:
+                    own = next(
+                        (
+                            a
+                            for a in previous.answers
+                            if a.respondent_id == respondent.id
+                        ),
+                        None,
+                    )
+                    if own:
+                        history.extend(
+                            [
+                                {"role": "user", "content": previous.question},
+                                {"role": "assistant", "content": own.text},
+                            ]
+                        )
                 answer = await self.answer_generator.generate(
-                    interview.respondents[index], question, skill_text=task.skill_text
+                    respondent,
+                    question,
+                    skill_text=task.skill_text,
+                    history=history,
                 )
                 return index, answer
 
@@ -77,6 +109,8 @@ class AskQuestion:
                 answers=answers,
                 analysis=analysis,
                 categorization_plan=categorization_plan,
+                created_by=created_by,
+                author_name=author_name,
             )
         run.provenance = {
             "schema_version": 1,
@@ -87,10 +121,13 @@ class AskQuestion:
             "skill_text": task.skill_text,
             "categorization_framework": task.categorization_framework,
             "llm_calls": calls,
+            "topic_check": topic_check,
             "uncategorized_respondents": sum(not item.categories for item in answers),
             "categorization_mode": (
                 "framework" if task.categorization_framework.strip() else "automatic"
             ),
         }
+        if before_save is not None:
+            before_save()
         await self.storage.append_question(interview_id, run)
         return run

@@ -11,3 +11,4 @@ class TaskData:
     categorization_framework: str = ""
     profile_overlay: dict[str, Any] = field(default_factory=dict)
     record_overlays: tuple[dict[str, Any], ...] = ()
+    biography_overlays: dict[str, dict[str, Any]] = field(default_factory=dict)

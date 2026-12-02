@@ -20,6 +20,7 @@ def build_respondent_messages(
     *,
     skill_text: str = "",
     fixed_answer: str | None = None,
+    history: list[Message] | None = None,
 ) -> list[Message]:
     system = SYSTEM_PROMPT
     if skill_text.strip():
@@ -30,4 +31,8 @@ def build_respondent_messages(
     if fixed_answer:
         user += "\n\nОпорный факт, который нельзя изменить:\n" + fixed_answer
     user += "\n\nВопрос интервьюера:\n" + question + "\n\nДай только финальный ответ."
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return [
+        {"role": "system", "content": system},
+        *(history or []),
+        {"role": "user", "content": user},
+    ]

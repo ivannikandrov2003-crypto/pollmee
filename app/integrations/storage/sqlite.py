@@ -7,6 +7,7 @@ from pathlib import Path
 from app.core.errors import InterviewNotFoundError, InvalidInterviewStateError
 from app.domain.interview import Interview, QuestionRun
 from app.integrations.storage.codec import interview_from_dict, interview_to_dict
+from app.integrations.storage.database import Database
 
 
 class SQLiteInterviewStorage:
@@ -75,6 +76,7 @@ class SQLiteInterviewStorage:
         self._initialized = True
 
     def _initialize(self) -> None:
+        Database(self.database_path).migrate()
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -101,14 +103,18 @@ class SQLiteInterviewStorage:
             connection.execute(
                 """
                 INSERT INTO interviews (
-                    id, status, created_at, updated_at, payload
+                    id, status, created_at, updated_at, payload,
+                    company_id, topic_id, created_by
                 )
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     status = excluded.status,
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at,
-                    payload = excluded.payload
+                    payload = excluded.payload,
+                    company_id = excluded.company_id,
+                    topic_id = excluded.topic_id,
+                    created_by = excluded.created_by
                 """,
                 (
                     interview.id,
@@ -116,6 +122,9 @@ class SQLiteInterviewStorage:
                     interview.created_at.isoformat(),
                     interview.updated_at.isoformat(),
                     payload,
+                    interview.company_id,
+                    interview.topic_id,
+                    interview.created_by,
                 ),
             )
 
@@ -138,7 +147,9 @@ class SQLiteInterviewStorage:
             connection.execute("DELETE FROM interviews WHERE id = ?", (interview_id,))
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.database_path, timeout=10)
+        connection = sqlite3.connect(self.database_path, timeout=15)
+        connection.execute("PRAGMA foreign_keys=ON")
+        return connection
 
     @staticmethod
     def _deserialize(payload: str) -> Interview:

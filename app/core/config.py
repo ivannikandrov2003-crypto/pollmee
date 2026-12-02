@@ -22,8 +22,12 @@ class Settings(BaseSettings):
     docs_dir: Path | None = Field(
         default=None, validation_alias="NEURO_RESPONDENT_DOCS_DIR"
     )
-    llm_provider: str = "rules"
+    llm_provider: str = "ollama"
     category_provider: str = "rules"
+    session_cookie: str = "pollmee_session"
+    session_secure: bool = False
+    session_hours: int = Field(default=24, ge=1, le=720)
+    question_timeout: int = Field(default=600, ge=30, le=3600)
     answer_concurrency: int = Field(
         default=4, ge=1, le=100, validation_alias="CHAT_ANSWER_CONCURRENCY"
     )

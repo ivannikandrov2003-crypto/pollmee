@@ -9,6 +9,7 @@ description = "Interview engine for synthetic research respondents"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "argon2-cffi>=23.1",
   "fastapi>=0.111",
   "ipykernel>=7.3.0",
   "pydantic>=2.7",

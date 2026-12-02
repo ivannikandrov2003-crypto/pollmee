@@ -1,6 +1,7 @@
 """Cohort-level checks for generated respondent profiles."""
 
 from collections import Counter
+from collections.abc import Iterable
 from typing import Any
 
 from app.rules.causal_validation import validate_profile
@@ -8,6 +9,10 @@ from app.rules.causal_validation import validate_profile
 REQUIRED_PATHS: tuple[tuple[str, ...], ...] = (
     ("social_demographics", "age"),
     ("social_demographics", "life_stage"),
+    ("social_demographics", "marital_status"),
+    ("social_demographics", "children_count"),
+    ("household", "household_size"),
+    ("household", "main_shopper"),
     ("socioeconomics", "employment"),
     ("socioeconomics", "profession"),
     ("socioeconomics", "work_format"),
@@ -19,14 +24,24 @@ REQUIRED_PATHS: tuple[tuple[str, ...], ...] = (
 )
 
 
-def assess_profile_quality(profiles: list[dict[str, Any]]) -> dict[str, Any]:
+def missing_profile_fields(profile: dict[str, Any]) -> list[str]:
+    return [
+        ".".join(path)
+        for path in REQUIRED_PATHS
+        if _get(profile, *path) in (None, "", {}, [])
+    ]
+
+
+def assess_profile_quality(
+    profiles: list[dict[str, Any]],
+    *,
+    unverified_profiles: Iterable[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Return machine-readable audit results without changing profiles."""
     missing_fields: Counter[str] = Counter()
     conflicts: Counter[str] = Counter()
-    for profile in profiles:
-        for path in REQUIRED_PATHS:
-            if _get(profile, *path) in (None, "", {}, []):
-                missing_fields[".".join(path)] += 1
+    for profile in profiles if unverified_profiles is None else unverified_profiles:
+        missing_fields.update(missing_profile_fields(profile))
         conflicts.update(warning.code for warning in validate_profile(profile))
     return {
         "status": "pass" if not missing_fields and not conflicts else "warning",
@@ -58,4 +73,3 @@ def _distribution(
         str(_get(profile, section, field) or "не указано") for profile in profiles
     )
     return dict(sorted(counts.items()))
-
