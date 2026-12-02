@@ -118,10 +118,18 @@ class CrossTableRowDTO(BaseModel):
     counts: list[int]
 
 
+class SegmentCategoryDTO(BaseModel):
+    label: str
+    share_pct: float
+    baseline_pct: float
+    delta_pp: float
+
+
 class SegmentDTO(BaseModel):
     label: str
     respondent_count: int
     deltas_pp: dict[str, float]
+    categories: list[SegmentCategoryDTO]
 
 
 class SegmentComparisonDTO(BaseModel):
@@ -286,11 +294,23 @@ def analytics_dto(
             baseline=item.comparison.baseline,
             segments=[
                 SegmentDTO(
-                    label=label,
-                    respondent_count=count,
-                    deltas_pp=dict(deltas),
+                    label=segment.label,
+                    respondent_count=segment.respondent_count,
+                    deltas_pp={
+                        category.label: category.delta_pp
+                        for category in segment.categories
+                    },
+                    categories=[
+                        SegmentCategoryDTO(
+                            label=category.label,
+                            share_pct=category.share_pct,
+                            baseline_pct=category.baseline_pct,
+                            delta_pp=category.delta_pp,
+                        )
+                        for category in segment.categories
+                    ],
                 )
-                for label, count, deltas in item.comparison.segments
+                for segment in item.comparison.segments
             ],
         )
     return AnalyticsDTO(

@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from app.domain.answer import Answer
+from app.domain.categorization import CategorizationPlan
 from app.domain.respondent import Respondent
 from app.rules.chart_repair import category_label
 
@@ -19,6 +20,9 @@ ANALYTIC_FIELDS: dict[str, tuple[str, ...]] = {
     "price_sensitivity": ("psychographics", "price_sensitivity"),
     "purchase_format": ("retail_profile", "main_purchase_format"),
 }
+
+
+CategoryKey = tuple[str | None, str]
 
 
 @dataclass(slots=True, frozen=True)
@@ -37,10 +41,25 @@ class CrossTable:
 
 
 @dataclass(slots=True, frozen=True)
+class SegmentCategory:
+    label: str
+    share_pct: float
+    baseline_pct: float
+    delta_pp: float
+
+
+@dataclass(slots=True, frozen=True)
+class Segment:
+    label: str
+    respondent_count: int
+    categories: tuple[SegmentCategory, ...]
+
+
+@dataclass(slots=True, frozen=True)
 class SegmentComparison:
     field: str
     baseline: str
-    segments: tuple[tuple[str, int, tuple[tuple[str, float], ...]], ...]
+    segments: tuple[Segment, ...]
 
 
 @dataclass(slots=True, frozen=True)
@@ -60,40 +79,36 @@ def build_analytics(
     filters: dict[str, list[str]] | None = None,
     cross_tab_field: str | None = None,
     compare_field: str | None = None,
+    categorization_plan: CategorizationPlan | None = None,
 ) -> AnalyticsResult:
-    """Calculate counts from raw assignments; percentages are a presentation concern.
-
-    A multi-select category can legitimately appear in more than one chart row,
-    while the selected respondent count remains the denominator shown to users.
-    """
+    """Count unique respondents per category against the selected audience."""
     requested_filters = filters or {}
     valid_filters = {
         field: tuple(value for value in values if value)
         for field, values in requested_filters.items()
         if field in ANALYTIC_FIELDS and values
     }
-    respondent_by_id = {respondent.id: respondent for respondent in respondents}
-    selected_ids = {
-        respondent.id
+    selected = {
+        respondent.id: respondent
         for respondent in respondents
         if _matches_filters(respondent, valid_filters)
     }
-    selected_answers = [
-        answer
-        for answer in answers
-        if answer.respondent_id in selected_ids
-        and answer.respondent_id in respondent_by_id
-    ]
-    points = _points(selected_answers)
-    cross_table = _cross_table(
-        selected_answers, respondent_by_id, cross_tab_field, selected_ids
+    known_ids = {respondent.id for respondent in respondents}
+    points = _points(answers, known_ids, set(selected), categorization_plan)
+    cross_table = _cross_table(points, selected, cross_tab_field)
+    comparison_table = (
+        cross_table
+        if compare_field == cross_tab_field
+        else _cross_table(points, selected, compare_field)
     )
-    comparison = _comparison(
-        selected_answers, respondent_by_id, compare_field, selected_ids
+    comparison = (
+        _comparison(comparison_table, len(selected))
+        if comparison_table is not None and selected
+        else None
     )
     return AnalyticsResult(
         total_respondents=len(respondents),
-        selected_respondents=len(selected_ids),
+        selected_respondents=len(selected),
         points=points,
         filters=valid_filters,
         cross_table=cross_table,
@@ -116,104 +131,109 @@ def filter_options(respondents: list[Respondent]) -> dict[str, tuple[str, ...]]:
     }
 
 
-def _points(answers: list[Answer]) -> tuple[AnalyticPoint, ...]:
-    grouped: dict[str, list[str]] = defaultdict(list)
+def _points(
+    answers: list[Answer],
+    known_ids: set[str],
+    selected_ids: set[str],
+    plan: CategorizationPlan | None,
+) -> tuple[AnalyticPoint, ...]:
+    labels: dict[CategoryKey, str] = {}
+    grouped: dict[CategoryKey, dict[str, None]] = defaultdict(dict)
     for answer in answers:
-        labels = [assignment.label for assignment in answer.categories] or [
-            category_label(answer.text)
+        if answer.respondent_id not in known_ids:
+            continue
+        assignments: list[tuple[CategoryKey, str]] = [
+            ((category.dimension_id, category.category_id), category.label)
+            for category in answer.categories
         ]
-        for label in dict.fromkeys(labels):
-            grouped[label].append(answer.respondent_id)
+        if not assignments:
+            label = category_label(answer.text)
+            assignments = [((None, label), label)]
+        for key, label in assignments:
+            labels.setdefault(key, label)
+            if answer.respondent_id in selected_ids:
+                grouped[key][answer.respondent_id] = None
+
+    display_labels = _display_labels(labels, plan)
     return tuple(
-        AnalyticPoint(label, len(ids), tuple(ids))
-        for label, ids in sorted(
-            grouped.items(), key=lambda item: (-len(item[1]), item[0])
+        AnalyticPoint(display_labels[key], len(ids), tuple(ids))
+        for key, ids in sorted(
+            grouped.items(), key=lambda item: (-len(item[1]), display_labels[item[0]])
         )
     )
+
+
+def _display_labels(
+    labels: dict[CategoryKey, str], plan: CategorizationPlan | None
+) -> dict[CategoryKey, str]:
+    dimensions = (
+        {dimension.id: dimension.label for dimension in plan.dimensions} if plan else {}
+    )
+    label_counts = Counter(labels.values())
+    used = set(labels.values())
+    display_labels = {}
+    for key, label in labels.items():
+        if label_counts[label] == 1:
+            display_labels[key] = label
+            continue
+        dimension_id, _ = key
+        dimension_label = (
+            dimensions.get(dimension_id, dimension_id)
+            if dimension_id is not None
+            else "Без категории"
+        )
+        base = f"{label} · {dimension_label}"
+        display_label = base
+        suffix = 2
+        while display_label in used:
+            display_label = f"{base} ({suffix})"
+            suffix += 1
+        used.add(display_label)
+        display_labels[key] = display_label
+    return display_labels
 
 
 def _cross_table(
-    answers: list[Answer],
+    points: tuple[AnalyticPoint, ...],
     respondents: dict[str, Respondent],
     field: str | None,
-    selected_ids: set[str],
 ) -> CrossTable | None:
     if field not in ANALYTIC_FIELDS:
         return None
-    columns = tuple(
-        sorted(
-            {
-                _field_value(respondents[respondent_id], field)
-                for respondent_id in selected_ids
-            }
-        )
-    )
-    if not columns:
-        return CrossTable(field, (), (), ())
-    counts: dict[str, Counter[str]] = defaultdict(Counter)
-    for answer in answers:
-        column = _field_value(respondents[answer.respondent_id], field)
-        labels = [assignment.label for assignment in answer.categories] or [
-            category_label(answer.text)
-        ]
-        for label in dict.fromkeys(labels):
-            counts[label][column] += 1
-    rows = tuple(
-        (label, tuple(by_column[column] for column in columns))
-        for label, by_column in sorted(
-            counts.items(), key=lambda item: (-sum(item[1].values()), item[0])
-        )
-    )
-    column_totals = tuple(
-        sum(
-            _field_value(respondents[respondent_id], field) == column
-            for respondent_id in selected_ids
-        )
-        for column in columns
-    )
-    return CrossTable(field, columns, rows, column_totals)
+    by_id = {
+        respondent_id: _field_value(respondent, field)
+        for respondent_id, respondent in respondents.items()
+    }
+    totals = Counter(by_id.values())
+    columns = tuple(sorted(totals))
+    rows = []
+    for point in points:
+        counts = Counter(by_id[respondent_id] for respondent_id in point.respondent_ids)
+        rows.append((point.label, tuple(counts[column] for column in columns)))
+    return CrossTable(field, columns, tuple(rows), tuple(totals[c] for c in columns))
 
 
-def _comparison(
-    answers: list[Answer],
-    respondents: dict[str, Respondent],
-    field: str | None,
-    selected_ids: set[str],
-) -> SegmentComparison | None:
-    if field not in ANALYTIC_FIELDS or not selected_ids:
-        return None
-    all_labels = {point.label for point in _points(answers)}
-    by_segment: dict[str, list[Answer]] = defaultdict(list)
-    for answer in answers:
-        by_segment[_field_value(respondents[answer.respondent_id], field)].append(
-            answer
-        )
-    baseline_counts = {point.label: point.count for point in _points(answers)}
-    baseline_n = len(selected_ids)
-    baseline = "Вся выбранная аудитория"
+def _comparison(table: CrossTable, baseline_n: int) -> SegmentComparison:
+    baseline_shares = [
+        (label, counts, 100 * sum(counts) / baseline_n) for label, counts in table.rows
+    ]
     segments = []
-    for segment, segment_answers in sorted(by_segment.items()):
-        segment_ids = {
-            answer.respondent_id
-            for answer in segment_answers
-            if answer.respondent_id in selected_ids
-        }
-        segment_counts = {
-            point.label: point.count for point in _points(segment_answers)
-        }
-        deltas = tuple(
-            (
-                label,
-                round(
-                    100 * segment_counts.get(label, 0) / len(segment_ids)
-                    - 100 * baseline_counts.get(label, 0) / baseline_n,
-                    1,
-                ),
+    for index, (column, size) in enumerate(
+        zip(table.columns, table.column_totals, strict=True)
+    ):
+        categories = []
+        for label, counts, baseline_share in baseline_shares:
+            share = 100 * counts[index] / size
+            categories.append(
+                SegmentCategory(
+                    label=label,
+                    share_pct=round(share, 1),
+                    baseline_pct=round(baseline_share, 1),
+                    delta_pp=round(share - baseline_share, 1),
+                )
             )
-            for label in sorted(all_labels)
-        )
-        segments.append((segment, len(segment_ids), deltas))
-    return SegmentComparison(field, baseline, tuple(segments))
+        segments.append(Segment(column, size, tuple(categories)))
+    return SegmentComparison(table.field, "Вся выбранная аудитория", tuple(segments))
 
 
 def _matches_filters(
@@ -226,4 +246,3 @@ def _matches_filters(
 
 def _field_value(respondent: Respondent, field: str) -> str:
     return respondent.value(*ANALYTIC_FIELDS[field])
-

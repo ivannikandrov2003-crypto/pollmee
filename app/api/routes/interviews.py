@@ -167,6 +167,7 @@ async def get_question_analytics(
         filters=payload.filters,
         cross_tab_field=payload.cross_tab_field,
         compare_field=payload.compare_field,
+        categorization_plan=run.categorization_plan,
     )
     return analytics_dto(result, filter_options(interview.respondents))
 

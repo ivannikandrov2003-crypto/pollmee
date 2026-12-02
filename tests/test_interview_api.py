@@ -135,6 +135,26 @@ def test_quality_and_question_analytics_are_available() -> None:
     assert "work_format" in payload["filter_options"]
     assert payload["cross_table"]["field"] == "age_group"
 
+    unfiltered = client.post(
+        f"/api/v1/interviews/{interview['id']}/questions/{run['id']}/analytics",
+        json={"compare_field": "work_format"},
+    )
+    assert unfiltered.status_code == 200
+    segments = unfiltered.json()["comparison"]["segments"]
+    assert sum(segment["respondent_count"] for segment in segments) == 3
+    for segment in segments:
+        assert segment["categories"]
+        assert segment["deltas_pp"] == {
+            category["label"]: category["delta_pp"]
+            for category in segment["categories"]
+        }
+        assert {key for key in segment["categories"][0]} == {
+            "label",
+            "share_pct",
+            "baseline_pct",
+            "delta_pp",
+        }
+
 
 def test_reopening_verified_profiles_skips_validation(
     monkeypatch: pytest.MonkeyPatch,
